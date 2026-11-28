@@ -62,14 +62,9 @@ button { font: inherit; }
 .brand-mark {
   width: 44px;
   height: 44px;
-  display: grid;
-  place-items: center;
+  display: block;
+  object-fit: cover;
   border-radius: 14px;
-  background: linear-gradient(145deg, #dc3f48, #af2635);
-  color: white;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: .8px;
   box-shadow: 0 8px 18px rgba(184, 49, 62, .22);
 }
 

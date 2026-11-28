@@ -38,7 +38,7 @@ function App() {
 
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">GM</span>
+          <img className="brand-mark" src="/app-icon.png" alt="Gift Mountain" />
           <strong>Gift Mountain</strong>
         </div>
 

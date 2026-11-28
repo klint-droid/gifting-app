@@ -1,0 +1,35 @@
+{
+    "name": "Gift Mountain — Interactive 3D Christmas World",
+    "short_name": "Gift Mountain",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0B1626",
+    "theme_color": "#D92B3A",
+    "description": "Create your personal 3D Christmas world, customize your character, and collect virtual gifts containing messages from friends.",
+    "orientation": "any",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
