@@ -86,8 +86,6 @@ function Landing({ goAuth }: { goAuth: (mode: AuthMode) => void }) {
         <nav className={menuOpen ? 'landing-links open' : 'landing-links'} aria-label="Landing navigation">
           <a href="#home">Home</a>
           <a href="#how">How it works</a>
-          <a href="#characters">Characters</a>
-          <a href="#gifts">Gifts</a>
         </nav>
         <div className="landing-actions">
           <button className="text-button" onClick={() => goAuth('login')}>Log in</button>
