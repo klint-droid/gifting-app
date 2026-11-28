@@ -1,0 +1,495 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - userId: string (required, immutable, == userId) - Owner UID
+//   - username: string (required, 1..60 chars) - Handle
+//   - email: string (required, valid email <= 160 chars, PII) - Private email
+//   - displayName: string (required, 1..80 chars) - Display name
+//   - mountainSlug: string (required, 1..80 chars) - Active Gift Mountain slug
+//   - role: string (required, 'owner' | 'admin', immutable for non-admins)
+//   - createdAt: string (required, immutable, ISO-8601 <= 40 chars)
+//
+// Collection: mountain_slugs/{slug}
+// Document ID: Sanitized unique slug (2..80 chars)
+// Fields:
+//   - mountainId: string (required, 1..120 chars) - Target mountain doc ID
+//   - ownerId: string (required, immutable, == request.auth.uid) - Owner UID
+//   - updatedAt: string (required, ISO-8601 <= 40 chars)
+//
+// Collection: mountains/{mountainId}
+// Document ID: Mountain identifier
+// Fields:
+//   - mountainId: string (required, immutable, == mountainId)
+//   - ownerId: string (required, immutable, == request.auth.uid)
+//   - ownerDisplayName: string (required, 1..80 chars) - Denormalized public name
+//   - uniqueSlug: string (required, 2..80 chars)
+//   - title: string (required, 1..120 chars)
+//   - welcomeNote: string (required, 0..500 chars)
+//   - environmentId: string (required, 1..60 chars)
+//   - environmentSettings: map (required, strict keys & bounded primitives)
+//   - characterCustomization: map (required, strict keys & bounded list <= 10)
+//   - privacySettings: map (required, strict keys & bounded maxMessageLength)
+//   - createdAt: string (required, immutable, ISO-8601 <= 40 chars)
+//   - updatedAt: string (required, ISO-8601 <= 40 chars)
+//
+// Subcollection: mountains/{mountainId}/gifts/{giftId}
+// Document ID: Auto-generated gift ID
+// Fields:
+//   - giftId: string (required, immutable, == giftId)
+//   - mountainId: string (required, immutable, == mountainId)
+//   - senderName: string (required, immutable, 0..80 chars)
+//   - isAnonymous: bool (required, immutable)
+//   - giftType: string (required, immutable, 1..60 chars)
+//   - giftAssetPath: string (required, immutable, 1..160 chars, scoped assets/models/gifts/)
+//   - accentColorHex: string (required, immutable, 4..12 chars)
+//   - messageCategory: string (required, immutable, 1..60 chars)
+//   - message: string (required, immutable, 0..500 chars)
+//   - isOpened: bool (required, mutable by mountain owner/admin)
+//   - isArchived: bool (required, mutable by mountain owner/admin)
+//   - position: map (required, immutable, x/y/z/rotationY/scale numbers)
+//   - createdAt: string (required, immutable, ISO-8601 <= 40 chars)
+//
+// Collection: reports/{reportId}
+// Document ID: Auto-generated report ID
+// Fields:
+//   - reportId: string (required, immutable, == reportId)
+//   - mountainId: string (required, immutable, 1..120 chars)
+//   - mountainSlug: string (required, immutable, 1..80 chars)
+//   - giftId: string (required, immutable, 1..120 chars)
+//   - senderNameSnapshot: string (required, immutable, 0..100 chars)
+//   - giftMessageSnapshot: string (required, immutable, 0..500 chars)
+//   - reportReason: string (required, immutable, 1..300 chars)
+//   - status: string (required, 'pending' | 'dismissed' | 'removed')
+//   - createdAt: string (required, immutable, ISO-8601 <= 40 chars)
+//
+// Collections: catalog_characters/{docId}, catalog_gifts/{docId}, catalog_environments/{docId}
+// Fields:
+//   - isAvailable: bool (required)
+//   - updatedAt: string (required, ISO-8601 <= 40 chars)
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 160 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 40 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*");
+    }
+
+    // ===============================================================
+    // Domain Validators (Used on BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      let fields = ['userId', 'username', 'email', 'displayName', 'mountainSlug', 'role', 'createdAt'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        data.userId == userId &&
+        isBoundedString(data.username, 1, 60) &&
+        (data.email == '' || isValidEmail(data.email)) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        isBoundedString(data.mountainSlug, 1, 80) &&
+        data.role in ['owner', 'admin'] &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidSlugClaim(data) {
+      let fields = ['mountainId', 'ownerId', 'updatedAt'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        isBoundedString(data.mountainId, 1, 120) &&
+        isBoundedString(data.ownerId, 1, 128) &&
+        isValidDateString(data.updatedAt);
+    }
+
+    function isValidEnvironmentSettings(env) {
+      let keys = ['environmentId', 'snowIntensity', 'lightingPreset', 'treeDensity', 'santaHostEnabled', 'showCabin'];
+      return env is map &&
+        env.keys().hasAll(keys) &&
+        env.keys().hasOnly(keys) &&
+        isBoundedString(env.environmentId, 1, 60) &&
+        env.snowIntensity is number && env.snowIntensity >= 0 && env.snowIntensity <= 1 &&
+        isBoundedString(env.lightingPreset, 1, 60) &&
+        env.treeDensity is number && env.treeDensity >= 2 && env.treeDensity <= 10 &&
+        env.santaHostEnabled is bool &&
+        env.showCabin is bool;
+    }
+
+    function isValidAccessoryList(items) {
+      return items is list &&
+        items.size() <= 8 &&
+        (items.size() == 0 || isBoundedString(items[0], 1, 60)) &&
+        (items.size() <= 1 || isBoundedString(items[1], 1, 60)) &&
+        (items.size() <= 2 || isBoundedString(items[2], 1, 60)) &&
+        (items.size() <= 3 || isBoundedString(items[3], 1, 60)) &&
+        (items.size() <= 4 || isBoundedString(items[4], 1, 60)) &&
+        (items.size() <= 5 || isBoundedString(items[5], 1, 60)) &&
+        (items.size() <= 6 || isBoundedString(items[6], 1, 60)) &&
+        (items.size() <= 7 || isBoundedString(items[7], 1, 60));
+    }
+
+    function isValidCharacterCustomization(cust) {
+      let keys = ['characterId', 'bodyColorHex', 'outfitId', 'accessoryIds', 'faceId'];
+      return cust is map &&
+        cust.keys().hasAll(keys) &&
+        cust.keys().hasOnly(keys) &&
+        isBoundedString(cust.characterId, 1, 60) &&
+        isBoundedString(cust.bodyColorHex, 4, 12) &&
+        (cust.outfitId == null || isBoundedString(cust.outfitId, 1, 60)) &&
+        isValidAccessoryList(cust.accessoryIds) &&
+        isBoundedString(cust.faceId, 1, 60);
+    }
+
+    function isValidPrivacySettings(priv) {
+      let keys = ['isPublicLinkEnabled', 'allowAnonymousGifts', 'allowMessageFreeGifts', 'maxMessageLength'];
+      return priv is map &&
+        priv.keys().hasAll(keys) &&
+        priv.keys().hasOnly(keys) &&
+        priv.isPublicLinkEnabled is bool &&
+        priv.allowAnonymousGifts is bool &&
+        priv.allowMessageFreeGifts is bool &&
+        priv.maxMessageLength is number &&
+        priv.maxMessageLength >= 20 &&
+        priv.maxMessageLength <= 500;
+    }
+
+    function isValidMountain(data, mountainId) {
+      let fields = [
+        'mountainId',
+        'ownerId',
+        'ownerDisplayName',
+        'uniqueSlug',
+        'title',
+        'welcomeNote',
+        'environmentId',
+        'environmentSettings',
+        'characterCustomization',
+        'privacySettings',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        data.mountainId == mountainId &&
+        isBoundedString(data.ownerId, 1, 128) &&
+        isBoundedString(data.ownerDisplayName, 1, 80) &&
+        isBoundedString(data.uniqueSlug, 2, 80) &&
+        data.uniqueSlug.matches("^[a-z0-9_-]+$") &&
+        isBoundedString(data.title, 1, 120) &&
+        isBoundedString(data.welcomeNote, 0, 500) &&
+        isBoundedString(data.environmentId, 1, 60) &&
+        isValidEnvironmentSettings(data.environmentSettings) &&
+        isValidCharacterCustomization(data.characterCustomization) &&
+        isValidPrivacySettings(data.privacySettings) &&
+        isValidDateString(data.createdAt) &&
+        isValidDateString(data.updatedAt);
+    }
+
+    function isValidGiftPosition(pos) {
+      let keys = ['x', 'y', 'z', 'rotationY', 'scale'];
+      return pos is map &&
+        pos.keys().hasAll(keys) &&
+        pos.keys().hasOnly(keys) &&
+        pos.x is number && pos.x >= -10 && pos.x <= 10 &&
+        pos.y is number && pos.y >= -2 && pos.y <= 20 &&
+        pos.z is number && pos.z >= -10 && pos.z <= 10 &&
+        pos.rotationY is number && pos.rotationY >= -20 && pos.rotationY <= 20 &&
+        pos.scale is number && pos.scale >= 0.2 && pos.scale <= 3.0;
+    }
+
+    function isValidGift(data, mountainId, giftId) {
+      let fields = [
+        'giftId',
+        'mountainId',
+        'senderName',
+        'isAnonymous',
+        'giftType',
+        'giftAssetPath',
+        'accentColorHex',
+        'messageCategory',
+        'message',
+        'isOpened',
+        'isArchived',
+        'position',
+        'createdAt'
+      ];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        data.giftId == giftId &&
+        data.mountainId == mountainId &&
+        isBoundedString(data.senderName, 0, 80) &&
+        data.isAnonymous is bool &&
+        isBoundedString(data.giftType, 1, 60) &&
+        isBoundedString(data.giftAssetPath, 1, 160) &&
+        data.giftAssetPath.matches("^assets/models/gifts/[a-z0-9_]+\\.glb$") &&
+        isBoundedString(data.accentColorHex, 4, 12) &&
+        isBoundedString(data.messageCategory, 1, 60) &&
+        isBoundedString(data.message, 0, 500) &&
+        data.isOpened is bool &&
+        data.isArchived is bool &&
+        isValidGiftPosition(data.position) &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidReport(data, reportId) {
+      let fields = [
+        'reportId',
+        'mountainId',
+        'mountainSlug',
+        'giftId',
+        'senderNameSnapshot',
+        'giftMessageSnapshot',
+        'reportReason',
+        'status',
+        'createdAt'
+      ];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        data.reportId == reportId &&
+        isBoundedString(data.mountainId, 1, 120) &&
+        isBoundedString(data.mountainSlug, 1, 80) &&
+        isBoundedString(data.giftId, 1, 120) &&
+        isBoundedString(data.senderNameSnapshot, 0, 100) &&
+        isBoundedString(data.giftMessageSnapshot, 0, 500) &&
+        isBoundedString(data.reportReason, 1, 300) &&
+        data.status in ['pending', 'dismissed', 'removed'] &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidCatalogToggle(data) {
+      let fields = ['isAvailable', 'updatedAt'];
+      return hasRequiredFields(fields) &&
+        hasOnlyAllowedFields(fields) &&
+        data.isAvailable is bool &&
+        isValidDateString(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private user profiles (contains email PII: strict owner/admin read only)
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAuthenticated() &&
+        isValidUser(request.resource.data, userId) &&
+        ((isOwner(userId) && request.resource.data.role == 'owner') || isAdmin());
+
+      allow update: if isAuthenticated() &&
+        isValidUser(request.resource.data, userId) &&
+        areImmutableFieldsUnchanged(['userId', 'createdAt']) &&
+        ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+
+      allow delete: if isAdmin();
+    }
+
+    // Atomic slug registry for unique sharing links (public single-doc lookup resolves /m/:slug in O(1))
+    match /mountain_slugs/{slug} {
+      allow get: if slug.size() <= 80;
+      allow list: if isAdmin();
+
+      // The claimed mountain must belong to the caller after the batch commits
+      function claimsOwnMountain() {
+        let mtn = getAfter(/databases/$(database)/documents/mountains/$(request.resource.data.mountainId));
+        return mtn != null &&
+          mtn.data.ownerId == request.auth.uid &&
+          mtn.data.uniqueSlug == slug;
+      }
+
+      allow create: if isAuthenticated() &&
+        slug.size() >= 2 && slug.size() <= 80 &&
+        slug.matches("^[a-z0-9_-]+$") &&
+        isValidSlugClaim(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        claimsOwnMountain();
+
+      allow update: if isAuthenticated() &&
+        isValidSlugClaim(request.resource.data) &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        claimsOwnMountain();
+
+      allow delete: if (isAuthenticated() && resource != null && resource.data.ownerId == request.auth.uid) || isAdmin();
+    }
+
+    // Personal Gift Mountains
+    match /mountains/{mountainId} {
+      // Allow get when resource == null so existence checks before batch creation succeed cleanly
+      allow get: if resource == null ||
+        resource.data.privacySettings.isPublicLinkEnabled == true ||
+        isOwner(resource.data.ownerId) ||
+        isAdmin();
+
+      allow list: if resource.data.privacySettings.isPublicLinkEnabled == true ||
+        isOwner(resource.data.ownerId) ||
+        isAdmin();
+
+      // The mountain's uniqueSlug must be claimed for this mountain in /mountain_slugs (written in the same batch)
+      function slugClaimedForThisMountain() {
+        let claim = getAfter(/databases/$(database)/documents/mountain_slugs/$(request.resource.data.uniqueSlug));
+        return claim != null && claim.data.mountainId == mountainId;
+      }
+
+      allow create: if isAuthenticated() &&
+        isValidMountain(request.resource.data, mountainId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        slugClaimedForThisMountain();
+
+      allow update: if isAuthenticated() &&
+        isValidMountain(request.resource.data, mountainId) &&
+        areImmutableFieldsUnchanged(['mountainId', 'ownerId', 'createdAt']) &&
+        isOwner(resource.data.ownerId) &&
+        slugClaimedForThisMountain();
+
+      allow delete: if isAdmin();
+
+      // Received Virtual Gifts subcollection (BR-005..BR-012)
+      match /gifts/{giftId} {
+        function mountainExists() {
+          return exists(/databases/$(database)/documents/mountains/$(mountainId));
+        }
+
+        function parentMountain() {
+          return get(/databases/$(database)/documents/mountains/$(mountainId)).data;
+        }
+
+        allow read: if mountainExists() && (
+          parentMountain().privacySettings.isPublicLinkEnabled == true ||
+          isOwner(parentMountain().ownerId) ||
+          isAdmin()
+        );
+
+        // Visitors may submit gifts without creating an account when public link is active (BR-005)
+        allow create: if mountainExists() &&
+          parentMountain().privacySettings.isPublicLinkEnabled == true &&
+          isValidGift(request.resource.data, mountainId, giftId) &&
+          request.resource.data.isOpened == false &&
+          request.resource.data.isArchived == false &&
+          request.resource.data.message.size() <= parentMountain().privacySettings.maxMessageLength &&
+          (parentMountain().privacySettings.allowMessageFreeGifts == true ||
+            request.resource.data.message.size() > 0) &&
+          (parentMountain().privacySettings.allowAnonymousGifts == true ||
+            (request.resource.data.isAnonymous == false &&
+              request.resource.data.senderName.size() > 0));
+
+        // Mountain owners & admins can ONLY toggle isOpened / isArchived; gift content & sender are immutable
+        allow update: if mountainExists() &&
+          (isOwner(parentMountain().ownerId) || isAdmin()) &&
+          isValidGift(request.resource.data, mountainId, giftId) &&
+          areImmutableFieldsUnchanged([
+            'giftId',
+            'mountainId',
+            'senderName',
+            'isAnonymous',
+            'giftType',
+            'giftAssetPath',
+            'accentColorHex',
+            'messageCategory',
+            'message',
+            'position',
+            'createdAt'
+          ]);
+
+        allow delete: if mountainExists() &&
+          (isOwner(parentMountain().ownerId) || isAdmin());
+      }
+    }
+
+    // Asset availability catalogs (public read for visitor gift composer, admin-only validated write)
+    match /catalog_characters/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidCatalogToggle(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /catalog_gifts/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidCatalogToggle(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /catalog_environments/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidCatalogToggle(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Content moderation reports (FR-054..FR-055, FR-064)
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+
+      allow create: if isAuthenticated() &&
+        isValidReport(request.resource.data, reportId) &&
+        request.resource.data.status == 'pending';
+
+      allow update: if isAdmin() &&
+        isValidReport(request.resource.data, reportId) &&
+        areImmutableFieldsUnchanged([
+          'reportId',
+          'mountainId',
+          'mountainSlug',
+          'giftId',
+          'senderNameSnapshot',
+          'giftMessageSnapshot',
+          'reportReason',
+          'createdAt'
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

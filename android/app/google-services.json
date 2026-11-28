@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "234360714102",
+    "project_id": "gifting-app-a790f",
+    "storage_bucket": "gifting-app-a790f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234360714102:android:82884ffb0a3013dc444057",
+        "android_client_info": {
+          "package_name": "com.giftmountain.gift_mountain"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZzzyK6wy2QNYbNhNCvTwQKP0I0606_1Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

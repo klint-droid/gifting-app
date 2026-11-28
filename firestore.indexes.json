@@ -1,0 +1,29 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "mountains",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "uniqueSlug", "order": "ASCENDING" },
+        { "fieldPath": "privacySettings.isPublicLinkEnabled", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "gifts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isArchived", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "reports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
