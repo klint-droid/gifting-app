@@ -29,6 +29,8 @@ class MountainWorldScreen extends StatefulWidget {
 
 class _MountainWorldScreenState extends State<MountainWorldScreen> {
   bool _launchingMountain = false;
+  bool _showMobileLanding = true;
+  bool _showCharacterSetup = false;
 
   static final GiftMountain _showcaseMountain = GiftMountain(
     mountainId: 'showcase',
@@ -147,7 +149,13 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
         controller: widget.controller,
         initialSignUp: signUp,
         onMountainActivated: (slug) {
-          if (mounted) context.go('/m/$slug');
+          if (mounted) {
+            context.go('/m/$slug');
+            setState(() {
+              _showMobileLanding = false;
+              _showCharacterSetup = signUp;
+            });
+          }
         },
       ),
     );
@@ -286,6 +294,31 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
                 ],
               ),
             ),
+          );
+        }
+
+        if (!isWide &&
+            ctrl.currentUser == null &&
+            ctrl.activeSlug == 'klint' &&
+            _showMobileLanding &&
+            !_showCharacterSetup) {
+          final showcase = mountain ?? _showcaseMountain;
+          return _MobileWelcomeScreen(
+            controller: ctrl,
+            mountain: showcase,
+            gifts: mountain == null ? _showcaseGifts : ctrl.visibleGifts,
+            onLogIn: () => _openAuthModal(),
+            onGetStarted: () => _openAuthModal(signUp: true),
+            onExplore: () => setState(() => _showMobileLanding = false),
+          );
+        }
+
+        if (_showCharacterSetup && mountain != null) {
+          return _MobileCharacterSetupScreen(
+            controller: ctrl,
+            mountain: mountain,
+            gifts: ctrl.visibleGifts,
+            onComplete: () => setState(() => _showCharacterSetup = false),
           );
         }
 
@@ -1186,6 +1219,457 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _MobileWelcomeScreen extends StatelessWidget {
+  const _MobileWelcomeScreen({
+    required this.controller,
+    required this.mountain,
+    required this.gifts,
+    required this.onLogIn,
+    required this.onGetStarted,
+    required this.onExplore,
+  });
+
+  final GiftMountainController controller;
+  final GiftMountain mountain;
+  final List<GiftItem> gifts;
+  final VoidCallback onLogIn;
+  final VoidCallback onGetStarted;
+  final VoidCallback onExplore;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFD8E9EC),
+      body: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          GiftMountain3DScene(
+            glbLoader: controller.glbLoader,
+            mountain: mountain,
+            gifts: gifts,
+            reaction: CharacterReaction.wave,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: <double>[0, 0.30, 0.56, 1],
+                colors: <Color>[
+                  Color(0xEED8E9EC),
+                  Color(0xC6D8E9EC),
+                  Color(0x66D8E9EC),
+                  Color(0xFFD8E9EC),
+                ],
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(13),
+                        child: Image.asset(
+                          'assets/app_icon.png',
+                          width: 43,
+                          height: 43,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Gift Mountain',
+                          style: TextStyle(
+                            color: Color(0xFF17394C),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: onLogIn,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF31566A),
+                          backgroundColor: Colors.white.withValues(alpha: 0.72),
+                          padding: const EdgeInsets.symmetric(horizontal: 15),
+                        ),
+                        child: const Text('Log in'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  const Text(
+                    'A WORLD OF WINTER MAGIC',
+                    style: TextStyle(
+                      color: Color(0xFFB17835),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Your Christmas.\nYour character.\nYour Gift Mountain.',
+                    style: TextStyle(
+                      color: Color(0xFF17394C),
+                      fontSize: 34,
+                      height: 1.02,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Create a little holiday world, then invite friends to fill it with gifts and warm messages.',
+                    style: TextStyle(
+                      color: const Color(0xFF31566A).withValues(alpha: 0.84),
+                      fontSize: 13,
+                      height: 1.5,
+                    ),
+                  ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    onPressed: onGetStarted,
+                    icon: const Icon(Icons.auto_awesome_rounded),
+                    label: const Text('Create my Gift Mountain'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: FestiveTheme.cranberry,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(52),
+                      elevation: 3,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: onExplore,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF31566A),
+                      backgroundColor: Colors.white.withValues(alpha: 0.72),
+                      minimumSize: const Size.fromHeight(48),
+                      side: BorderSide(
+                        color: const Color(0xFF31566A).withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: const Text('Explore the demo'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileCharacterSetupScreen extends StatefulWidget {
+  const _MobileCharacterSetupScreen({
+    required this.controller,
+    required this.mountain,
+    required this.gifts,
+    required this.onComplete,
+  });
+
+  final GiftMountainController controller;
+  final GiftMountain mountain;
+  final List<GiftItem> gifts;
+  final VoidCallback onComplete;
+
+  @override
+  State<_MobileCharacterSetupScreen> createState() =>
+      _MobileCharacterSetupScreenState();
+}
+
+class _MobileCharacterSetupScreenState
+    extends State<_MobileCharacterSetupScreen> {
+  late String _selectedCharacterId;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCharacterId =
+        widget.mountain.characterCustomization.characterId;
+  }
+
+  Future<void> _saveAndContinue(CharacterAsset character) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final current = widget.controller.activeMountain;
+      if (current == null) {
+        throw StateError('Your Gift Mountain is still loading. Try again.');
+      }
+      await widget.controller.saveMountainCustomization(
+        current.copyWith(
+          characterCustomization:
+              current.characterCustomization.copyWith(
+            characterId: character.id,
+            bodyColorHex: character.defaultColorHex,
+          ),
+        ),
+      );
+      if (mounted) widget.onComplete();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.toString().replaceFirst('Bad state: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final characters = widget.controller.availableCharacters
+        .where((character) => character.isAvailable)
+        .toList();
+    final selected = characters.firstWhere(
+      (character) => character.id == _selectedCharacterId,
+      orElse: () => characters.first,
+    );
+    final previewMountain = widget.mountain.copyWith(
+      characterCustomization:
+          widget.mountain.characterCustomization.copyWith(
+        characterId: selected.id,
+        bodyColorHex: selected.defaultColorHex,
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFD8E9EC),
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    tooltip: 'Back to welcome',
+                    onPressed: widget.onComplete,
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: Color(0xFF31566A),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Center(
+                      child: Text(
+                        'STEP 1 OF 3',
+                        style: TextStyle(
+                          color: Color(0xFFB17835),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.3,
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _saving ? null : widget.onComplete,
+                    child: const Text('Skip'),
+                  ),
+                ],
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Column(
+                children: <Widget>[
+                  Text(
+                    'Choose your character',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFF17394C),
+                      fontSize: 27,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.8,
+                    ),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    'Pick the holiday friend who will stand beside your mountain.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFF66808B),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 5,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: GiftMountain3DScene(
+                  key: ValueKey<String>(selected.id),
+                  glbLoader: widget.controller.glbLoader,
+                  mountain: previewMountain,
+                  gifts: widget.gifts,
+                  reaction: CharacterReaction.wave,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Text(
+                      'YOUR CHARACTERS',
+                      style: TextStyle(
+                        color: Color(0xFFB17835),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${characters.length} available',
+                    style: const TextStyle(
+                      color: Color(0xFF81979F),
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 4,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: GridView.builder(
+                  padding: const EdgeInsets.only(top: 5, bottom: 8),
+                  itemCount: characters.length,
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    childAspectRatio: 0.88,
+                  ),
+                  itemBuilder: (context, index) {
+                    final character = characters[index];
+                    final isSelected = character.id == selected.id;
+                    return Material(
+                      color: isSelected
+                          ? const Color(0xFFFFF8E8)
+                          : Colors.white.withValues(alpha: 0.76),
+                      borderRadius: BorderRadius.circular(15),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(15),
+                        onTap: _saving
+                            ? null
+                            : () => setState(
+                                  () => _selectedCharacterId = character.id,
+                                ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFFE0AD4B)
+                                  : Colors.white.withValues(alpha: 0.8),
+                              width: isSelected ? 2 : 1,
+                            ),
+                          ),
+                          child: Stack(
+                            children: <Widget>[
+                              if (isSelected)
+                                const Positioned(
+                                  right: 5,
+                                  top: 5,
+                                  child: Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 15,
+                                    color: Color(0xFFE0AD4B),
+                                  ),
+                                ),
+                              Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Text(
+                                      character.previewEmoji,
+                                      style: const TextStyle(fontSize: 30),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                      ),
+                                      child: Text(
+                                        character.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Color(0xFF31566A),
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+              child: FilledButton.icon(
+                onPressed:
+                    _saving ? null : () => _saveAndContinue(selected),
+                icon: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.arrow_forward_rounded),
+                label: Text(
+                  _saving ? 'Saving your character...' : 'Continue with ${selected.name}',
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: FestiveTheme.cranberry,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(49),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

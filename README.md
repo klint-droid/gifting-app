@@ -21,12 +21,32 @@ An interactive 3D Christmas social experience built with **Flutter**, binary **g
 ## Running Locally
 
 ```bash
-# Run on Chrome (Web / PWA)
-flutter run -d chrome
+# Run the Android/iOS app
+flutter run
 
 # Run automated tests
 flutter test
 ```
+
+## React Web App and Android Download
+
+The website is the React + TypeScript app in `web/`; Firebase Hosting serves its production build.
+
+```bash
+cd web
+npm install
+npm run dev
+npm run build
+```
+
+Build a signed Android APK with `flutter build apk --release`. The resulting file is
+`build/app/outputs/flutter-apk/app-release.apk`. The website links to
+`downloads/gift-mountain.apk` in the public GitHub repository because Firebase Hosting's
+Spark plan does not allow executable APK uploads.
+
+Android release signing uses a local keystore and `android/key.properties`. Both are
+ignored by Git. Keep secure backups of the keystore and its passwords; future app updates
+must use the same signing key.
 
 ## Connecting Live Firebase
 
@@ -34,19 +54,17 @@ flutter test
    ```bash
    flutterfire configure
    ```
-   Or pass `--dart-define` credentials:
+2. Deploy Firestore rules, indexes, and the React web app:
    ```bash
-   flutter run -d chrome \
-     --dart-define=FIREBASE_API_KEY=... \
-     --dart-define=FIREBASE_APP_ID=... \
-     --dart-define=FIREBASE_MESSAGING_SENDER_ID=... \
-     --dart-define=FIREBASE_PROJECT_ID=...
-   ```
-2. Deploy Firestore rules, indexes, and web hosting:
-   ```bash
-   flutter build web
+   cd web
+   npm run build
+   cd ..
    firebase deploy
    ```
+
+Firebase API keys in the Android, iOS, and Flutter client configuration are public client
+identifiers, not service-account credentials. Secure access with Firestore Security Rules,
+Firebase App Check, and appropriate API-key restrictions.
 
 ## Regenerating 3D `.glb` Models
 

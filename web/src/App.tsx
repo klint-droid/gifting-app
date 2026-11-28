@@ -5,6 +5,7 @@ import {
   Bell,
   Check,
   ChevronRight,
+  Download,
   Gift,
   House,
   Menu,
@@ -90,6 +91,9 @@ function Landing({ goAuth }: { goAuth: (mode: AuthMode) => void }) {
         </nav>
         <div className="landing-actions">
           <button className="text-button" onClick={() => goAuth('login')}>Log in</button>
+          <a className="apk-button" href="https://github.com/klint-droid/gifting-app/raw/refs/heads/main/downloads/gift-mountain.apk" download>
+            <Download size={15} /> <span>Download APK</span>
+          </a>
           <button className="primary-button compact" onClick={() => goAuth('register')}>Get started <ArrowRight size={16} /></button>
           <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
@@ -106,6 +110,9 @@ function Landing({ goAuth }: { goAuth: (mode: AuthMode) => void }) {
             <button className="primary-button" onClick={() => goAuth('register')}>Create my mountain <ArrowRight size={18} /></button>
             <button className="secondary-button" onClick={() => goAuth('register')}>Explore demo</button>
           </div>
+          <a className="apk-hero-link" href="https://github.com/klint-droid/gifting-app/raw/refs/heads/main/downloads/gift-mountain.apk" download>
+            <Download size={15} /> Android app available — download APK
+          </a>
           <div className="social-proof">
             <div className="proof-avatars"><span>🧝</span><span>🐻</span><span>🎅</span></div>
             <div><strong>12,000+ magical moments</strong><small>shared this season</small></div>
