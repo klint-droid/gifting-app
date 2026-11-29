@@ -363,9 +363,11 @@ button { cursor: pointer; }
 .metric-row span { color:#668091; font-size:12.5px; }
 .live-status { display:flex; align-items:center; gap:8px; margin-top:14px; color:#668091; font-size:11.5px; }
 .live-status i { width:8px; height:8px; border-radius:50%; background:#49a981; box-shadow:0 0 0 4px rgba(73,169,129,.10); }
-.scene-wrap { position:absolute; z-index:4; left:50%; bottom:5%; width:min(72vw,900px); height:calc(100% - 72px); transform:translateX(-50%); }
-.scene-artwork { position:absolute; z-index:4; inset:0; width:100%; height:100%; object-fit:contain; object-position:center; }
-.scene-wrap .foreground-character { position:absolute; z-index:8; left:50%; bottom:12%; width:31%; height:52%; transform:translateX(-50%); background:transparent; --poster-color:transparent; pointer-events:none; }
+.scene-wrap { position:absolute; z-index:4; left:50%; bottom:5%; width:min(78vw,1040px); height:calc(100% - 72px); transform:translateX(-50%); }
+.winter-scene { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; }
+.winter-scene canvas { display:block; width:100%; height:100%; }
+.winter-scene-loading { display:grid; place-items:center; color:#537182; font-size:13px; font-weight:700; }
+.winter-scene-error { position:absolute; z-index:2; left:50%; bottom:86px; transform:translateX(-50%); padding:8px 12px; border-radius:12px; background:rgba(22,46,61,.82); color:white; font-size:12px; white-space:nowrap; }
 .quick-action { width:100%; min-height:58px; display:flex; align-items:center; gap:10px; margin-top:7px; padding:8px; border:1px solid rgba(69,106,122,.09); border-radius:15px; background:rgba(255,255,255,.58); color:#31566a; text-align:left; }
 .quick-action.primary { background:#fff; box-shadow:0 8px 18px rgba(66,110,128,.08); }
 .action-icon { width:40px; height:40px; flex:0 0 40px; display:grid; place-items:center; border-radius:12px; background:#eff5f5; color:#c04a43; }
@@ -464,7 +466,6 @@ button { cursor: pointer; }
   .metric-row span { font-size:10px; }
   .live-status,.quick-panel { display:none; }
   .scene-wrap { width:100%; height:calc(100% - 78px); left:50%; bottom:64px; }
-  .scene-wrap .foreground-character { width:42%; height:48%; bottom:14%; }
   .bottom-nav { position:absolute; z-index:30; left:12px; right:12px; bottom:10px; height:66px; display:flex; align-items:center; justify-content:space-around; border:1px solid rgba(255,255,255,.9); border-radius:21px; background:rgba(238,247,248,.94); box-shadow:0 12px 30px rgba(67,112,130,.16); backdrop-filter:blur(16px); }
   .bottom-item { width:22%; height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border-radius:14px; }
   .bottom-item span { font-size:9.5px; }

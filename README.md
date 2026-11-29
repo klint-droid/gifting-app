@@ -32,6 +32,9 @@ flutter test
 
 The website is the React + TypeScript app in `web/`; Firebase Hosting serves its production build.
 The interactive public gift flow is the Flutter web app served from `/mountain/`.
+The dashboard mountain is rendered as a Three.js WebGL scene, combining the bundled
+glTF character/environment models with procedurally modeled snow and presents rather
+than displaying a flat background image.
 
 ```bash
 cd web

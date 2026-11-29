@@ -1,4 +1,4 @@
-import { createElement, useState, type CSSProperties } from 'react'
+import { createElement, lazy, Suspense, useState, type CSSProperties } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +22,8 @@ import {
 
 type Screen = 'landing' | 'auth' | 'character' | 'app'
 type AuthMode = 'login' | 'register'
+
+const WinterMountainScene = lazy(() => import('./WinterMountainScene'))
 
 const characters = [
   { id: 'santa', name: 'Jolly Santa', role: 'The gift giver', emoji: '🎅', model: '/assets/models/characters/santa.glb', color: '#e9a2a2' },
@@ -306,16 +308,9 @@ function Dashboard({ onHome, characterId }: { onHome: () => void; characterId: s
         </aside>
 
         <div className="scene-wrap">
-          <img
-            className="scene-artwork"
-            src="/images/gift-mountain-winter-scene.png"
-            alt="Snowy Gift Mountain with a snowman and presents on both sides"
-          />
-          <ModelViewer
-            src={character.model}
-            className="foreground-character"
-            interactive={false}
-          />
+          <Suspense fallback={<div className="winter-scene winter-scene-loading" role="status">Creating your 3D winter world…</div>}>
+            <WinterMountainScene characterModel={character.model} />
+          </Suspense>
         </div>
 
         <aside className="quick-panel">
