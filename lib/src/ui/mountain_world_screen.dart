@@ -29,101 +29,12 @@ class MountainWorldScreen extends StatefulWidget {
 
 class _MountainWorldScreenState extends State<MountainWorldScreen> {
   bool _launchingMountain = false;
-  bool _showMobileLanding = true;
   bool _showCharacterSetup = false;
-
-  static final GiftMountain _showcaseMountain = GiftMountain(
-    mountainId: 'showcase',
-    ownerId: 'showcase',
-    ownerDisplayName: 'Gift Mountain',
-    uniqueSlug: 'welcome',
-    title: 'Gift Mountain',
-    welcomeNote: 'A mountain of gifts. A world of memories.',
-    environmentSettings: const EnvironmentSettings(
-      environmentId: 'classic_village',
-      snowIntensity: 0.72,
-      treeDensity: 7,
-      santaHostEnabled: true,
-      showCabin: true,
-    ),
-    characterCustomization: const CharacterCustomization(
-      characterId: 'elf',
-      bodyColorHex: '#299E5C',
-      outfitId: 'outfit_scarf',
-      accessoryIds: <String>['acc_santa_hat'],
-    ),
-    privacySettings: const MountainPrivacySettings(),
-    createdAt: DateTime(2026, 12, 1),
-    updatedAt: DateTime(2026, 12, 1),
-  );
-
-  static final List<GiftItem> _showcaseGifts = <GiftItem>[
-    GiftItem(
-      giftId: 'sc_1',
-      mountainId: 'showcase',
-      senderName: 'Maya',
-      isAnonymous: false,
-      giftType: 'present_classic',
-      giftAssetPath: 'assets/models/gifts/present_classic.glb',
-      accentColorHex: '#DC2626',
-      messageCategory: 'Christmas Greeting',
-      message: 'Merry Christmas!',
-      isOpened: false,
-      isArchived: false,
-      position: const GiftPosition3D(x: -0.52, y: 0.24, z: 0.92, rotationY: 0.4),
-      createdAt: DateTime(2026, 12, 1),
-    ),
-    GiftItem(
-      giftId: 'sc_2',
-      mountainId: 'showcase',
-      senderName: 'Leo',
-      isAnonymous: false,
-      giftType: 'snow_globe',
-      giftAssetPath: 'assets/models/gifts/snow_globe.glb',
-      accentColorHex: '#0EA5E9',
-      messageCategory: 'Warm Wish',
-      message: 'Happy Holidays!',
-      isOpened: true,
-      isArchived: false,
-      position: const GiftPosition3D(x: 0.48, y: 0.22, z: 0.88, rotationY: 1.2),
-      createdAt: DateTime(2026, 12, 1),
-    ),
-    GiftItem(
-      giftId: 'sc_3',
-      mountainId: 'showcase',
-      senderName: 'Sofia',
-      isAnonymous: false,
-      giftType: 'golden_star_box',
-      giftAssetPath: 'assets/models/gifts/golden_star_box.glb',
-      accentColorHex: '#7E22CE',
-      messageCategory: 'Favorite Memory',
-      message: 'Best memories!',
-      isOpened: false,
-      isArchived: false,
-      position: const GiftPosition3D(x: 0.02, y: 0.48, z: 0.52, rotationY: 0.8),
-      createdAt: DateTime(2026, 12, 1),
-    ),
-    GiftItem(
-      giftId: 'sc_4',
-      mountainId: 'showcase',
-      senderName: 'Noah',
-      isAnonymous: false,
-      giftType: 'teddy_bear',
-      giftAssetPath: 'assets/models/gifts/teddy_bear.glb',
-      accentColorHex: '#B45309',
-      messageCategory: 'Friendship Note',
-      message: 'Warm hugs!',
-      isOpened: true,
-      isArchived: false,
-      position: const GiftPosition3D(x: -0.25, y: 0.14, z: 1.32, rotationY: -0.3),
-      createdAt: DateTime(2026, 12, 1),
-    ),
-  ];
 
   @override
   void initState() {
     super.initState();
-    if (widget.controller.activeSlug != widget.slug) {
+    if (widget.slug.isNotEmpty && widget.controller.activeSlug != widget.slug) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         widget.controller.openMountainBySlug(widget.slug);
       });
@@ -134,6 +45,7 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
   void didUpdateWidget(covariant MountainWorldScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.slug != widget.slug &&
+        widget.slug.isNotEmpty &&
         widget.controller.activeSlug != widget.slug) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         widget.controller.openMountainBySlug(widget.slug);
@@ -152,7 +64,6 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
           if (mounted) {
             context.go('/m/$slug');
             setState(() {
-              _showMobileLanding = false;
               _showCharacterSetup = signUp;
             });
           }
@@ -252,6 +163,19 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
     }
   }
 
+  void _cycleCharacterReaction(GiftMountainController ctrl) {
+    const cycle = <CharacterReaction>[
+      CharacterReaction.wave,
+      CharacterReaction.jump,
+      CharacterReaction.dance,
+      CharacterReaction.celebrate,
+      CharacterReaction.shiver,
+    ];
+    final next = cycle[
+        (cycle.indexOf(ctrl.characterReaction) + 1) % cycle.length];
+    ctrl.triggerReaction(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -262,9 +186,7 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
         final user = ctrl.currentUser;
         final isOwner = ctrl.isOwnerOfActiveMountain;
         final isWide = MediaQuery.sizeOf(context).width >= 720;
-        final isDesktop = MediaQuery.sizeOf(context).width >= 980;
 
-        // Keep the browser URL bar synced when auto-healing/switching to the owner's handle
         if (!ctrl.isLoading &&
             mountain != null &&
             mountain.uniqueSlug != widget.slug &&
@@ -285,7 +207,7 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
                   CircularProgressIndicator(color: FestiveTheme.starlightGold),
                   SizedBox(height: 16),
                   Text(
-                    'Preparing snowy 3D Gift Mountain...',
+                    'Preparing live 3D Gift Mountain...',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -297,24 +219,8 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
           );
         }
 
-        if (!isWide &&
-            ctrl.currentUser == null &&
-            ctrl.activeSlug == 'klint' &&
-            _showMobileLanding &&
-            !_showCharacterSetup) {
-          final showcase = mountain ?? _showcaseMountain;
-          return _MobileWelcomeScreen(
-            controller: ctrl,
-            mountain: showcase,
-            gifts: mountain == null ? _showcaseGifts : ctrl.visibleGifts,
-            onLogIn: () => _openAuthModal(),
-            onGetStarted: () => _openAuthModal(signUp: true),
-            onExplore: () => setState(() => _showMobileLanding = false),
-          );
-        }
-
         if (_showCharacterSetup && mountain != null) {
-          return _MobileCharacterSetupScreen(
+          return _CharacterSetupScreen(
             controller: ctrl,
             mountain: mountain,
             gifts: ctrl.visibleGifts,
@@ -322,270 +228,213 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
           );
         }
 
-        // WELCOME / UNCLAIMED MOUNTAIN LANDING WITH LIVE 3D CHRISTMAS BACKDROP
+        // LANDING / UNCLAIMED WORLD WITH LIVE 3D DIORAMA & POPUP AUTH OVERLAY
         if (mountain == null) {
-          final isDefaultLanding = ctrl.activeSlug == 'klint';
+          final isDefaultLanding =
+              ctrl.activeSlug == null || ctrl.activeSlug == 'welcome';
           return Scaffold(
             body: Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                // Live 3D winter wonderland backdrop so the screen is never a blank void
-                IgnorePointer(
-                  child: GiftMountain3DScene(
-                    glbLoader: ctrl.glbLoader,
-                    mountain: _showcaseMountain,
-                    gifts: _showcaseGifts,
-                    reaction: CharacterReaction.wave,
-                  ),
+                GiftMountain3DScene(
+                  glbLoader: ctrl.glbLoader,
+                  mountain: ctrl.stageMountain,
+                  gifts: const <GiftItem>[],
+                  reaction: ctrl.characterReaction,
+                  reactionNonce: ctrl.reactionNonce,
+                  onCharacterTap: () => _cycleCharacterReaction(ctrl),
                 ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      radius: 0.95,
-                      colors: <Color>[
-                        const Color(0xCC0A192F),
-                        const Color(0x990A192F),
-                      ],
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[
+                          const Color(0xAA0A192F),
+                          Colors.transparent,
+                          const Color(0xCC0A192F),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 SafeArea(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: Container(
-                          padding: const EdgeInsets.all(30),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
-                            color: const Color(0xEB112240),
-                            borderRadius: BorderRadius.circular(28),
+                            color: const Color(0xD80A192F),
+                            borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.18),
                             ),
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                blurRadius: 32,
-                                offset: const Offset(0, 14),
-                              ),
-                            ],
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                          child: Row(
                             children: <Widget>[
-                              Container(
-                                width: 68,
-                                height: 68,
-                                decoration: BoxDecoration(
-                                  color: FestiveTheme.cranberry
-                                      .withValues(alpha: 0.22),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: FestiveTheme.starlightGold
-                                        .withValues(alpha: 0.65),
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  '🎄',
-                                  style: TextStyle(fontSize: 34),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(11),
+                                child: Image.asset(
+                                  'assets/app_icon.png',
+                                  width: 38,
+                                  height: 38,
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              Text(
-                                user != null
-                                    ? 'Welcome, ${user.displayName}!'
-                                    : (isDefaultLanding
-                                        ? 'Gift Mountain'
-                                        : 'Mountain "/m/${ctrl.activeSlug}" Not Found'),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                user != null
-                                    ? (isDefaultLanding
-                                        ? 'You are signed in! Launch your personal 3D Christmas world to customize your character and share your link with friends.'
-                                        : 'No mountain exists at "/m/${ctrl.activeSlug}" yet. Jump straight to your personal Gift Mountain or search public worlds.')
-                                    : (isDefaultLanding
-                                        ? 'Create your personalized 3D Christmas world, customize a cute holiday character, and share your link so friends can leave virtual gifts with warm memories!'
-                                        : 'Double-check your friend\'s sharing link, or create your own 3D Gift Mountain in seconds.'),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: FestiveTheme.frostMuted,
-                                  fontSize: 15,
-                                  height: 1.5,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              if (user != null) ...<Widget>[
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: _launchingMountain
-                                        ? null
-                                        : () =>
-                                            _launchSignedInUserMountain(user),
-                                    icon: _launchingMountain
-                                        ? const SizedBox(
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.white,
-                                            ),
-                                          )
-                                        : const Icon(Icons.landscape_rounded),
-                                    label: Text(
-                                      _launchingMountain
-                                          ? 'Preparing Your 3D Mountain...'
-                                          : 'Open My Gift Mountain',
-                                    ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Gift Mountain',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 10,
-                                  alignment: WrapAlignment.center,
-                                  children: <Widget>[
-                                    OutlinedButton.icon(
-                                      onPressed:
-                                          _openVisitAnotherMountainDialog,
-                                      icon: const Icon(Icons.search_rounded),
-                                      label: const Text('Explore Mountains'),
-                                    ),
-                                    OutlinedButton.icon(
-                                      onPressed: () => _openAuthModal(),
-                                      icon: const Icon(Icons.person_rounded),
-                                      label: const Text('Account Settings'),
-                                    ),
-                                  ],
-                                ),
-                              ] else ...<Widget>[
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: () =>
-                                        _openAuthModal(signUp: true),
-                                    icon:
-                                        const Icon(Icons.auto_awesome_rounded),
-                                    label: const Text(
-                                      'Create Your Gift Mountain',
-                                    ),
+                              ),
+                              TextButton(
+                                onPressed: () => _openAuthModal(signUp: false),
+                                child: const Text('Log in'),
+                              ),
+                              const SizedBox(width: 6),
+                              FilledButton(
+                                onPressed: () => _openAuthModal(signUp: true),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 40),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 10,
-                                  alignment: WrapAlignment.center,
-                                  children: <Widget>[
-                                    OutlinedButton.icon(
-                                      onPressed: () =>
-                                          _openAuthModal(signUp: false),
-                                      icon: const Icon(Icons.login_rounded),
-                                      label: const Text('Sign In'),
-                                    ),
-                                    OutlinedButton.icon(
-                                      onPressed:
-                                          _openVisitAnotherMountainDialog,
-                                      icon: const Icon(Icons.search_rounded),
-                                      label: const Text('Visit a Link'),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                                child: const Text('Get started'),
+                              ),
                             ],
                           ),
                         ),
-                      ),
+                        const Spacer(),
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Container(
+                              padding: const EdgeInsets.all(22),
+                              decoration: BoxDecoration(
+                                color: const Color(0xDE112240),
+                                borderRadius: BorderRadius.circular(26),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                ),
+                                boxShadow: <BoxShadow>[
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.40),
+                                    blurRadius: 28,
+                                    offset: const Offset(0, 12),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    user != null
+                                        ? 'Welcome back, ${user.displayName}!'
+                                        : (isDefaultLanding
+                                            ? 'Your 3D Gift Mountain'
+                                            : 'Mountain "/m/${ctrl.activeSlug}" Not Found'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 23,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    user != null
+                                        ? 'Your saved profile & 3D character are ready.'
+                                        : 'Create a live 3D Christmas world with a moving holiday buddy and invite friends to drop real gifts.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: FestiveTheme.frostMuted,
+                                      fontSize: 13.5,
+                                      height: 1.45,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  if (user != null) ...<Widget>[
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                        onPressed: _launchingMountain
+                                            ? null
+                                            : () => _launchSignedInUserMountain(
+                                                  user,
+                                                ),
+                                        icon: _launchingMountain
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.landscape_rounded,
+                                              ),
+                                        label: const Text(
+                                          'Open My Gift Mountain',
+                                        ),
+                                      ),
+                                    ),
+                                  ] else ...<Widget>[
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                        onPressed: () =>
+                                            _openAuthModal(signUp: true),
+                                        icon: const Icon(
+                                          Icons.auto_awesome_rounded,
+                                        ),
+                                        label: const Text(
+                                          'Create My 3D Mountain',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 10,
+                                      runSpacing: 8,
+                                      alignment: WrapAlignment.center,
+                                      children: <Widget>[
+                                        OutlinedButton.icon(
+                                          onPressed: () =>
+                                              _openAuthModal(signUp: false),
+                                          icon: const Icon(Icons.login_rounded),
+                                          label: const Text('Log in'),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed:
+                                              _openVisitAnotherMountainDialog,
+                                          icon:
+                                              const Icon(Icons.search_rounded),
+                                          label: const Text('Visit a Link'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                if (!isWide)
-                  SafeArea(
-                    minimum: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        height: 68,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xF20A192F),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.18),
-                          ),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.38),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: <Widget>[
-                            _MobileNavItem(
-                              icon: Icons.landscape_rounded,
-                              label: 'Mountain',
-                              selected: true,
-                              onTap: () {},
-                            ),
-                            _MobileNavItem(
-                              icon: Icons.redeem_rounded,
-                              label: 'Gifts',
-                              onTap: () {
-                            showFestiveModal<void>(
-                              context: context,
-                              maxWidth: 560,
-                              builder: (_) => GiftCollectionSheet(
-                                controller: ctrl,
-                              ),
-                            );
-                              },
-                            ),
-                            _MobileNavItem(
-                              icon: Icons.face_retouching_natural_rounded,
-                              label: 'Character',
-                              onTap: () {
-                            showFestiveModal<void>(
-                              context: context,
-                              maxWidth: 640,
-                              builder: (_) => CustomizeMountainSheet(
-                                controller: ctrl,
-                              ),
-                            );
-                              },
-                            ),
-                            _MobileNavItem(
-                              icon: Icons.settings_outlined,
-                              label: 'Settings',
-                              onTap: () {
-                            showFestiveModal<void>(
-                              context: context,
-                              maxWidth: 640,
-                              builder: (_) => CustomizeMountainSheet(
-                                controller: ctrl,
-                              ),
-                            );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           );
@@ -596,12 +445,13 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
           body: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              // 1. Full-screen interactive 3D .glb Christmas World
+              // 1. Full-screen interactive live Three.js 3D World
               GiftMountain3DScene(
                 glbLoader: ctrl.glbLoader,
                 mountain: mountain,
                 gifts: ctrl.visibleGifts,
                 reaction: ctrl.characterReaction,
+                reactionNonce: ctrl.reactionNonce,
                 highlightedGift: ctrl.highlightedGift,
                 onGiftTap: (gift) {
                   showDialog<void>(
@@ -612,604 +462,369 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
                     ),
                   );
                 },
-                onCharacterTap: () {
-                  const cycle = <CharacterReaction>[
-                    CharacterReaction.wave,
-                    CharacterReaction.jump,
-                    CharacterReaction.dance,
-                    CharacterReaction.celebrate,
-                    CharacterReaction.shiver,
-                  ];
-                  final next = cycle[
-                      (cycle.indexOf(ctrl.characterReaction) + 1) %
-                          cycle.length];
-                  ctrl.triggerReaction(next);
-                },
-                onSantaTap: ctrl.cycleSantaDialogue,
+                onCharacterTap: () => _cycleCharacterReaction(ctrl),
               ),
 
-              if (isDesktop)
-                SafeArea(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 92, 0, 0),
-                      child: Container(
-                        width: 230,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xDB0A192F),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.18),
-                          ),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.30),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            const Text(
-                              'GIFT MOUNTAIN',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.4,
-                                color: FestiveTheme.starlightGold,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              mountain.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              '${ctrl.visibleGifts.length} gifts received',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${ctrl.unopenedCount} unopened',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: FestiveTheme.frostMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: <Widget>[
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: const BoxDecoration(
-                                    color: FestiveTheme.pineGreen,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 7),
-                                const Text(
-                                  'Mountain is ready',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: FestiveTheme.frostMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-              // 2. Centered Top Navigation & Reaction Header
+              // 2. Minimal Floating Top Pills (full-display 3D assets!)
               SafeArea(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
                         children: <Widget>[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xD80A192F),
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.20),
-                              ),
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.28),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
+                          // Compact Mountain Title & Gift Count Pill
+                          Flexible(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: _openVisitAnotherMountainDialog,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
                                 ),
-                              ],
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: <Color>[
-                                        FestiveTheme.cranberry,
-                                        Color(0xFFB91C1C),
-                                      ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: const Text(
-                                    'GM',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.8,
-                                    ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xCC0A192F),
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.22),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: _openVisitAnotherMountainDialog,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 2,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: <Color>[
+                                            FestiveTheme.cranberry,
+                                            Color(0xFFB91C1C),
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
                                       ),
+                                      alignment: Alignment.center,
+                                      child: const Text(
+                                        'GM',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Flexible(
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         mainAxisSize: MainAxisSize.min,
                                         children: <Widget>[
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: <Widget>[
-                                              Flexible(
-                                                child: Text(
-                                                  mountain.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              const Icon(
-                                                Icons
-                                                    .keyboard_arrow_down_rounded,
-                                                size: 18,
-                                                color:
-                                                    FestiveTheme.starlightGold,
-                                              ),
-                                            ],
+                                          Text(
+                                            mountain.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${ctrl.visibleGifts.length} gifts • ${ctrl.unopenedCount} new',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: FestiveTheme.frostMuted,
+                                            ),
                                           ),
                                         ],
                                       ),
                                     ),
-                                  ),
-                                ),
-                                if (isDesktop) ...<Widget>[
-                                  _TopNavItem(
-                                    label: 'Mountain',
-                                    icon: Icons.landscape_rounded,
-                                    selected: true,
-                                    onTap: () {},
-                                  ),
-                                  _TopNavItem(
-                                    label: 'Gifts',
-                                    icon: Icons.redeem_rounded,
-                                    onTap: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 560,
-                                        builder: (_) => GiftCollectionSheet(
-                                          controller: ctrl,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  _TopNavItem(
-                                    label: 'Character',
-                                    icon: Icons.face_retouching_natural_rounded,
-                                    onTap: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 640,
-                                        builder: (_) => CustomizeMountainSheet(
-                                          controller: ctrl,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  _TopNavItem(
-                                    label: 'Customize',
-                                    icon: Icons.auto_fix_high_rounded,
-                                    onTap: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 640,
-                                        builder: (_) => CustomizeMountainSheet(
-                                          controller: ctrl,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                IconButton(
-                                  tooltip: 'Notifications',
-                                  onPressed: () {},
-                                  icon: const Badge(
-                                    isLabelVisible: false,
-                                    child: Icon(Icons.notifications_none_rounded),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                if (user != null &&
-                                    (user.userId == mountain.ownerId ||
-                                        user.isAdmin))
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: FilterChip(
-                                      avatar: Icon(
-                                        ctrl.previewAsVisitor
-                                            ? Icons.visibility_outlined
-                                            : Icons.edit_note_rounded,
-                                        size: 16,
-                                        color: FestiveTheme.starlightGold,
-                                      ),
-                                      label: Text(
-                                        ctrl.previewAsVisitor
-                                            ? 'Visitor Preview'
-                                            : (isWide ? 'Owner View' : 'Owner'),
-                                      ),
-                                      selected: ctrl.previewAsVisitor,
-                                      onSelected: ctrl.setPreviewAsVisitor,
-                                    ),
-                                  ),
-                                if (user != null && user.isAdmin)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: Badge(
-                                      isLabelVisible:
-                                          ctrl.pendingReportCount > 0,
-                                      label: Text('${ctrl.pendingReportCount}'),
-                                      child: IconButton(
-                                        tooltip: 'Admin Dashboard',
-                                        constraints: const BoxConstraints(
-                                          minWidth: 44,
-                                          minHeight: 44,
-                                        ),
-                                        onPressed: () {
-                                          showFestiveModal<void>(
-                                            context: context,
-                                            maxWidth: 620,
-                                            builder: (_) => AdminDashboardSheet(
-                                              controller: ctrl,
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.admin_panel_settings_rounded,
-                                          color: FestiveTheme.starlightGold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                // Clear Account / Sign-In button
-                                ActionChip(
-                                  avatar: CircleAvatar(
-                                    backgroundColor: user != null
-                                        ? FestiveTheme.cranberry
-                                        : FestiveTheme.cardElevated,
-                                    child: Icon(
-                                      user != null
-                                          ? Icons.person_rounded
-                                          : Icons.login_rounded,
-                                      size: 15,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  label: Text(
-                                    user != null
-                                        ? (isWide
-                                            ? user.displayName
-                                            : user.displayName.characters.first
-                                                .toUpperCase())
-                                        : 'Sign In',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  onPressed: () => _openAuthModal(),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Character Reaction Pills
-                          const SizedBox(height: 8),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                _ReactionChip(
-                                  label: '👋 Wave',
-                                  active: ctrl.characterReaction ==
-                                      CharacterReaction.wave,
-                                  onTap: () => ctrl
-                                      .triggerReaction(CharacterReaction.wave),
-                                ),
-                                const SizedBox(width: 6),
-                                _ReactionChip(
-                                  label: '⭐ Jump',
-                                  active: ctrl.characterReaction ==
-                                      CharacterReaction.jump,
-                                  onTap: () => ctrl
-                                      .triggerReaction(CharacterReaction.jump),
-                                ),
-                                const SizedBox(width: 6),
-                                _ReactionChip(
-                                  label: '💃 Dance',
-                                  active: ctrl.characterReaction ==
-                                      CharacterReaction.dance,
-                                  onTap: () => ctrl
-                                      .triggerReaction(CharacterReaction.dance),
-                                ),
-                                const SizedBox(width: 6),
-                                _ReactionChip(
-                                  label: '🎉 Celebrate',
-                                  active: ctrl.characterReaction ==
-                                      CharacterReaction.celebrate,
-                                  onTap: () => ctrl.triggerReaction(
-                                    CharacterReaction.celebrate,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                _ReactionChip(
-                                  label: '🥶 Shiver',
-                                  active: ctrl.characterReaction ==
-                                      CharacterReaction.shiver,
-                                  onTap: () => ctrl.triggerReaction(
-                                    CharacterReaction.shiver,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Optional Santa Welcome Bubble
-                          if (mountain.environmentSettings.santaHostEnabled &&
-                              ctrl.santaBubbleMessage != null) ...<Widget>[
-                            const SizedBox(height: 8),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 560),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xDE112240),
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: FestiveTheme.starlightGold
-                                        .withValues(alpha: 0.50),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: <Widget>[
-                                    const Text(
-                                      '🎅',
-                                      style: TextStyle(fontSize: 24),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: GestureDetector(
-                                        onTap: ctrl.cycleSantaDialogue,
-                                        child: Text(
-                                          ctrl.santaBubbleMessage!,
-                                          style: const TextStyle(
-                                            fontSize: 13.5,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Dismiss Santa message',
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: ctrl.dismissSantaBubble,
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        size: 18,
-                                      ),
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 18,
+                                      color: FestiveTheme.starlightGold,
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                          ],
+                          ),
+                          const Spacer(),
+                          if (user != null &&
+                              (user.userId == mountain.ownerId || user.isAdmin))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                avatar: Icon(
+                                  ctrl.previewAsVisitor
+                                      ? Icons.visibility_outlined
+                                      : Icons.edit_note_rounded,
+                                  size: 16,
+                                  color: FestiveTheme.starlightGold,
+                                ),
+                                label: Text(
+                                  ctrl.previewAsVisitor
+                                      ? 'Visitor Preview'
+                                      : (isWide ? 'Owner View' : 'Owner'),
+                                ),
+                                selected: ctrl.previewAsVisitor,
+                                onSelected: ctrl.setPreviewAsVisitor,
+                              ),
+                            ),
+                          if (user != null && user.isAdmin)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Badge(
+                                isLabelVisible: ctrl.pendingReportCount > 0,
+                                label: Text('${ctrl.pendingReportCount}'),
+                                child: IconButton(
+                                  tooltip: 'Admin Dashboard',
+                                  onPressed: () {
+                                    showFestiveModal<void>(
+                                      context: context,
+                                      maxWidth: 620,
+                                      builder: (_) => AdminDashboardSheet(
+                                        controller: ctrl,
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.admin_panel_settings_rounded,
+                                    color: FestiveTheme.starlightGold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ActionChip(
+                            avatar: CircleAvatar(
+                              backgroundColor: user != null
+                                  ? FestiveTheme.cranberry
+                                  : FestiveTheme.cardElevated,
+                              child: Icon(
+                                user != null
+                                    ? Icons.person_rounded
+                                    : Icons.login_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                            ),
+                            label: Text(
+                              user != null
+                                  ? (isWide
+                                      ? user.displayName
+                                      : user.displayName.characters.first
+                                          .toUpperCase())
+                                  : 'Log in',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            onPressed: () => _openAuthModal(),
+                          ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            _ReactionChip(
+                              label: '👋 Wave',
+                              active: ctrl.characterReaction ==
+                                  CharacterReaction.wave,
+                              onTap: () => ctrl
+                                  .triggerReaction(CharacterReaction.wave),
+                            ),
+                            const SizedBox(width: 6),
+                            _ReactionChip(
+                              label: '⭐ Jump',
+                              active: ctrl.characterReaction ==
+                                  CharacterReaction.jump,
+                              onTap: () => ctrl
+                                  .triggerReaction(CharacterReaction.jump),
+                            ),
+                            const SizedBox(width: 6),
+                            _ReactionChip(
+                              label: '💃 Dance',
+                              active: ctrl.characterReaction ==
+                                  CharacterReaction.dance,
+                              onTap: () => ctrl
+                                  .triggerReaction(CharacterReaction.dance),
+                            ),
+                            const SizedBox(width: 6),
+                            _ReactionChip(
+                              label: '🎉 Celebrate',
+                              active: ctrl.characterReaction ==
+                                  CharacterReaction.celebrate,
+                              onTap: () => ctrl
+                                  .triggerReaction(CharacterReaction.celebrate),
+                            ),
+                            const SizedBox(width: 6),
+                            _ReactionChip(
+                              label: '🥶 Shiver',
+                              active: ctrl.characterReaction ==
+                                  CharacterReaction.shiver,
+                              onTap: () => ctrl
+                                  .triggerReaction(CharacterReaction.shiver),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
 
-              // 3. Centered Bottom Action Dock
-              if (isWide)
-                SafeArea(
-                  child: Align(
+              // 3. macOS-style Floating Bottom Dock (Unified Desktop & Mobile!)
+              SafeArea(
+                minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Align(
                   alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 740),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xDC0D1F38),
+                      borderRadius: BorderRadius.circular(26),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.24),
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.40),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
                         ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xE00D1F38),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.20),
-                          ),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: isOwner
-                              ? <Widget>[
-                                  Badge(
-                                    isLabelVisible: ctrl.unopenedCount > 0,
-                                    label: Text('${ctrl.unopenedCount} new'),
-                                    backgroundColor: FestiveTheme.starlightGold,
-                                    textColor: Colors.black,
-                                    child: FilledButton.icon(
-                                      onPressed: () {
-                                        showFestiveModal<void>(
-                                          context: context,
-                                          maxWidth: 560,
-                                          builder: (_) => GiftCollectionSheet(
-                                            controller: ctrl,
-                                          ),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.redeem_rounded),
-                                      label: Text(
-                                        'Open Gifts (${ctrl.visibleGifts.length})',
+                      ],
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: isOwner
+                            ? <Widget>[
+                                _DockIconTile(
+                                  icon: Icons.landscape_rounded,
+                                  label: 'Mountain',
+                                  gradient: const <Color>[
+                                    Color(0xFF0EA5E9),
+                                    Color(0xFF0369A1),
+                                  ],
+                                  selected: true,
+                                  onTap: () {},
+                                ),
+                                const SizedBox(width: 8),
+                                _DockIconTile(
+                                  icon: Icons.redeem_rounded,
+                                  label:
+                                      'Open Gifts (${ctrl.visibleGifts.length})',
+                                  badgeCount: ctrl.unopenedCount,
+                                  gradient: const <Color>[
+                                    Color(0xFFF43F5E),
+                                    Color(0xFFBE123C),
+                                  ],
+                                  onTap: () {
+                                    showFestiveModal<void>(
+                                      context: context,
+                                      maxWidth: 560,
+                                      builder: (_) => GiftCollectionSheet(
+                                        controller: ctrl,
                                       ),
-                                    ),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 640,
-                                        builder: (_) => CustomizeMountainSheet(
-                                          controller: ctrl,
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.auto_fix_high_rounded,
-                                    ),
-                                    label: const Text('Customize 3D'),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      showDialog<void>(
-                                        context: context,
-                                        builder: (_) => ShareMountainDialog(
-                                          controller: ctrl,
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(Icons.qr_code_2_rounded),
-                                    label: const Text('Share Link'),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 580,
-                                        builder: (_) =>
-                                            SendGiftSheet(controller: ctrl),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.card_giftcard_rounded,
-                                      color: FestiveTheme.starlightGold,
-                                    ),
-                                    label: const Text('Send Gift'),
-                                  ),
-                                ]
-                              : <Widget>[
-                                  FilledButton.icon(
-                                    onPressed: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 580,
-                                        builder: (_) =>
-                                            SendGiftSheet(controller: ctrl),
-                                      );
-                                    },
-                                    icon:
-                                        const Icon(Icons.card_giftcard_rounded),
-                                    label: Text(
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                _DockIconTile(
+                                  icon: Icons.auto_fix_high_rounded,
+                                  label: 'Customize',
+                                  gradient: const <Color>[
+                                    Color(0xFF8B5CF6),
+                                    Color(0xFF6D28D9),
+                                  ],
+                                  onTap: () {
+                                    showFestiveModal<void>(
+                                      context: context,
+                                      maxWidth: 640,
+                                      builder: (_) => CustomizeMountainSheet(
+                                        controller: ctrl,
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                _DockIconTile(
+                                  icon: Icons.qr_code_2_rounded,
+                                  label: 'Share',
+                                  gradient: const <Color>[
+                                    Color(0xFF10B981),
+                                    Color(0xFF047857),
+                                  ],
+                                  onTap: () {
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (_) => ShareMountainDialog(
+                                        controller: ctrl,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ]
+                            : <Widget>[
+                                _DockIconTile(
+                                  icon: Icons.card_giftcard_rounded,
+                                  label:
                                       'Send Gift to ${mountain.ownerDisplayName}',
-                                    ),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      showFestiveModal<void>(
-                                        context: context,
-                                        maxWidth: 560,
-                                        builder: (_) => GiftCollectionSheet(
-                                          controller: ctrl,
-                                        ),
-                                      );
-                                    },
-                                    icon:
-                                        const Icon(Icons.inventory_2_outlined),
-                                    label: Text(
-                                      '${ctrl.visibleGifts.length} Gifts',
-                                    ),
-                                  ),
-                                  if (user == null)
-                                    OutlinedButton.icon(
-                                      onPressed: () =>
-                                          _openAuthModal(signUp: true),
-                                      icon: const Icon(
-                                        Icons.auto_awesome_rounded,
+                                  gradient: const <Color>[
+                                    Color(0xFFF43F5E),
+                                    Color(0xFFBE123C),
+                                  ],
+                                  selected: true,
+                                  onTap: () {
+                                    showFestiveModal<void>(
+                                      context: context,
+                                      maxWidth: 580,
+                                      builder: (_) =>
+                                          SendGiftSheet(controller: ctrl),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                _DockIconTile(
+                                  icon: Icons.inventory_2_outlined,
+                                  label: '${ctrl.visibleGifts.length} Gifts',
+                                  gradient: const <Color>[
+                                    Color(0xFF0EA5E9),
+                                    Color(0xFF0369A1),
+                                  ],
+                                  onTap: () {
+                                    showFestiveModal<void>(
+                                      context: context,
+                                      maxWidth: 560,
+                                      builder: (_) => GiftCollectionSheet(
+                                        controller: ctrl,
                                       ),
-                                      label: const Text('Build Mine'),
-                                    ),
+                                    );
+                                  },
+                                ),
+                                if (user == null) ...<Widget>[
+                                  const SizedBox(width: 8),
+                                  _DockIconTile(
+                                    icon: Icons.auto_awesome_rounded,
+                                    label: 'Build Mine',
+                                    gradient: const <Color>[
+                                      Color(0xFF8B5CF6),
+                                      Color(0xFF6D28D9),
+                                    ],
+                                    onTap: () => _openAuthModal(signUp: true),
+                                  ),
                                 ],
-                        ),
+                              ],
                       ),
                     ),
                   ),
@@ -1223,156 +838,8 @@ class _MountainWorldScreenState extends State<MountainWorldScreen> {
   }
 }
 
-class _MobileWelcomeScreen extends StatelessWidget {
-  const _MobileWelcomeScreen({
-    required this.controller,
-    required this.mountain,
-    required this.gifts,
-    required this.onLogIn,
-    required this.onGetStarted,
-    required this.onExplore,
-  });
-
-  final GiftMountainController controller;
-  final GiftMountain mountain;
-  final List<GiftItem> gifts;
-  final VoidCallback onLogIn;
-  final VoidCallback onGetStarted;
-  final VoidCallback onExplore;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFD8E9EC),
-      body: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          GiftMountain3DScene(
-            glbLoader: controller.glbLoader,
-            mountain: mountain,
-            gifts: gifts,
-            reaction: CharacterReaction.wave,
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: <double>[0, 0.30, 0.56, 1],
-                colors: <Color>[
-                  Color(0xEED8E9EC),
-                  Color(0xC6D8E9EC),
-                  Color(0x66D8E9EC),
-                  Color(0xFFD8E9EC),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(13),
-                        child: Image.asset(
-                          'assets/app_icon.png',
-                          width: 43,
-                          height: 43,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Gift Mountain',
-                          style: TextStyle(
-                            color: Color(0xFF17394C),
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: onLogIn,
-                        style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFF31566A),
-                          backgroundColor: Colors.white.withValues(alpha: 0.72),
-                          padding: const EdgeInsets.symmetric(horizontal: 15),
-                        ),
-                        child: const Text('Log in'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 32),
-                  const Text(
-                    'A WORLD OF WINTER MAGIC',
-                    style: TextStyle(
-                      color: Color(0xFFB17835),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Your Christmas.\nYour character.\nYour Gift Mountain.',
-                    style: TextStyle(
-                      color: Color(0xFF17394C),
-                      fontSize: 34,
-                      height: 1.02,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Create a little holiday world, then invite friends to fill it with gifts and warm messages.',
-                    style: TextStyle(
-                      color: const Color(0xFF31566A).withValues(alpha: 0.84),
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: onGetStarted,
-                    icon: const Icon(Icons.auto_awesome_rounded),
-                    label: const Text('Create my Gift Mountain'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: FestiveTheme.cranberry,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(52),
-                      elevation: 3,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton(
-                    onPressed: onExplore,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF31566A),
-                      backgroundColor: Colors.white.withValues(alpha: 0.72),
-                      minimumSize: const Size.fromHeight(48),
-                      side: BorderSide(
-                        color: const Color(0xFF31566A).withValues(alpha: 0.18),
-                      ),
-                    ),
-                    child: const Text('Explore the demo'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MobileCharacterSetupScreen extends StatefulWidget {
-  const _MobileCharacterSetupScreen({
+class _CharacterSetupScreen extends StatefulWidget {
+  const _CharacterSetupScreen({
     required this.controller,
     required this.mountain,
     required this.gifts,
@@ -1385,12 +852,10 @@ class _MobileCharacterSetupScreen extends StatefulWidget {
   final VoidCallback onComplete;
 
   @override
-  State<_MobileCharacterSetupScreen> createState() =>
-      _MobileCharacterSetupScreenState();
+  State<_CharacterSetupScreen> createState() => _CharacterSetupScreenState();
 }
 
-class _MobileCharacterSetupScreenState
-    extends State<_MobileCharacterSetupScreen> {
+class _CharacterSetupScreenState extends State<_CharacterSetupScreen> {
   late String _selectedCharacterId;
   bool _saving = false;
   String? _error;
@@ -1414,8 +879,7 @@ class _MobileCharacterSetupScreenState
       }
       await widget.controller.saveMountainCustomization(
         current.copyWith(
-          characterCustomization:
-              current.characterCustomization.copyWith(
+          characterCustomization: current.characterCustomization.copyWith(
             characterId: character.id,
             bodyColorHex: character.defaultColorHex,
           ),
@@ -1458,24 +922,14 @@ class _MobileCharacterSetupScreenState
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Row(
                 children: <Widget>[
-                  IconButton(
-                    tooltip: 'Back to welcome',
-                    onPressed: widget.onComplete,
-                    icon: const Icon(
-                      Icons.arrow_back_rounded,
-                      color: Color(0xFF31566A),
-                    ),
-                  ),
                   const Expanded(
-                    child: Center(
-                      child: Text(
-                        'STEP 1 OF 3',
-                        style: TextStyle(
-                          color: Color(0xFFB17835),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.3,
-                        ),
+                    child: Text(
+                      'ONE-TIME CHARACTER SETUP',
+                      style: TextStyle(
+                        color: Color(0xFFB17835),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.3,
                       ),
                     ),
                   ),
@@ -1491,18 +945,18 @@ class _MobileCharacterSetupScreenState
               child: Column(
                 children: <Widget>[
                   Text(
-                    'Choose your character',
+                    'Choose your 3D character',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xFF17394C),
-                      fontSize: 27,
+                      fontSize: 26,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -0.8,
                     ),
                   ),
                   SizedBox(height: 5),
                   Text(
-                    'Pick the holiday friend who will stand beside your mountain.',
+                    'Saved to your profile — next time you log in you go straight to your mountain.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xFF66808B),
@@ -1525,44 +979,18 @@ class _MobileCharacterSetupScreenState
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-              child: Row(
-                children: <Widget>[
-                  const Expanded(
-                    child: Text(
-                      'YOUR CHARACTERS',
-                      style: TextStyle(
-                        color: Color(0xFFB17835),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.3,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${characters.length} available',
-                    style: const TextStyle(
-                      color: Color(0xFF81979F),
-                      fontSize: 10,
-                    ),
-                  ),
-                ],
-              ),
-            ),
             Expanded(
               flex: 4,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: GridView.builder(
-                  padding: const EdgeInsets.only(top: 5, bottom: 8),
                   itemCount: characters.length,
                   gridDelegate:
                       const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 4,
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 8,
-                    childAspectRatio: 0.88,
+                    childAspectRatio: 0.9,
                   ),
                   itemBuilder: (context, index) {
                     final character = characters[index];
@@ -1589,46 +1017,32 @@ class _MobileCharacterSetupScreenState
                               width: isSelected ? 2 : 1,
                             ),
                           ),
-                          child: Stack(
-                            children: <Widget>[
-                              if (isSelected)
-                                const Positioned(
-                                  right: 5,
-                                  top: 5,
-                                  child: Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 15,
-                                    color: Color(0xFFE0AD4B),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  character.previewEmoji,
+                                  style: const TextStyle(fontSize: 28),
+                                ),
+                                const SizedBox(height: 4),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  child: Text(
+                                    character.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF31566A),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
-                              Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Text(
-                                      character.previewEmoji,
-                                      style: const TextStyle(fontSize: 30),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 3,
-                                      ),
-                                      child: Text(
-                                        character.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF31566A),
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1658,7 +1072,7 @@ class _MobileCharacterSetupScreenState
                       )
                     : const Icon(Icons.arrow_forward_rounded),
                 label: Text(
-                  _saving ? 'Saving your character...' : 'Continue with ${selected.name}',
+                  _saving ? 'Saving profile...' : 'Save & Continue with ${selected.name}',
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: FestiveTheme.cranberry,
@@ -1674,80 +1088,105 @@ class _MobileCharacterSetupScreenState
   }
 }
 
-class _TopNavItem extends StatelessWidget {
-  const _TopNavItem({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-    this.selected = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: TextButton.icon(
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          foregroundColor: selected
-              ? FestiveTheme.starlightGold
-              : FestiveTheme.snowWhite,
-          backgroundColor: selected
-              ? FestiveTheme.cranberry.withValues(alpha: 0.16)
-              : Colors.transparent,
-          minimumSize: const Size(82, 42),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        icon: Icon(icon, size: 18),
-        label: Text(
-          label,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-        ),
-      ),
-    );
-  }
-}
-
-class _MobileNavItem extends StatelessWidget {
-  const _MobileNavItem({
+class _DockIconTile extends StatelessWidget {
+  const _DockIconTile({
     required this.icon,
     required this.label,
+    required this.gradient,
     required this.onTap,
+    this.badgeCount = 0,
     this.selected = false,
   });
 
   final IconData icon;
   final String label;
+  final List<Color> gradient;
   final VoidCallback onTap;
+  final int badgeCount;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        selected ? FestiveTheme.starlightGold : FestiveTheme.frostMuted;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 21, color: color),
-            const SizedBox(height: 3),
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: gradient,
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 8,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Icon(icon, size: 22, color: Colors.white),
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -4,
+                    right: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: FestiveTheme.starlightGold,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: FestiveTheme.midnightBg,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: color,
+                color: selected
+                    ? FestiveTheme.starlightGold
+                    : FestiveTheme.snowWhite,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? FestiveTheme.starlightGold : Colors.transparent,
               ),
             ),
           ],

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -12,6 +13,7 @@ import 'package:vector_math/vector_math_64.dart' as vm;
 import '../data/catalog_data.dart';
 import '../models/gift_mountain_models.dart';
 import 'glb_loader.dart';
+import 'web3d_stage.dart';
 
 class _ProjectedGiftHit {
   const _ProjectedGiftHit({
@@ -109,6 +111,7 @@ class GiftMountain3DScene extends StatefulWidget {
     required this.mountain,
     required this.gifts,
     required this.reaction,
+    this.reactionNonce = 0,
     this.highlightedGift,
     this.onGiftTap,
     this.onCharacterTap,
@@ -119,6 +122,7 @@ class GiftMountain3DScene extends StatefulWidget {
   final GiftMountain mountain;
   final List<GiftItem> gifts;
   final CharacterReaction reaction;
+  final int reactionNonce;
   final GiftItem? highlightedGift;
   final ValueChanged<GiftItem>? onGiftTap;
   final VoidCallback? onCharacterTap;
@@ -130,8 +134,14 @@ class GiftMountain3DScene extends StatefulWidget {
 
 class _GiftMountain3DSceneState extends State<GiftMountain3DScene>
     with SingleTickerProviderStateMixin {
+  static int _viewCounter = 0;
+
   late final AnimationController _ticker;
   late final List<_SnowParticle> _snowParticles;
+  late final String _web3dViewId;
+  final Web3DStageController _web3dCtrl = Web3DStageController();
+  bool _web3dReady = false;
+  bool _web3dDisabled = false;
 
   double _yaw = 0.06;
   double _pitch = 0.34;
@@ -145,6 +155,8 @@ class _GiftMountain3DSceneState extends State<GiftMountain3DScene>
   @override
   void initState() {
     super.initState();
+    _viewCounter += 1;
+    _web3dViewId = 'stage_$_viewCounter';
     final rng = math.Random(20261225);
     _snowParticles = List<_SnowParticle>.generate(140, (_) {
       return _SnowParticle(
@@ -164,12 +176,44 @@ class _GiftMountain3DSceneState extends State<GiftMountain3DScene>
   }
 
   @override
+  void didUpdateWidget(covariant GiftMountain3DScene oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_web3dReady && !_web3dDisabled) {
+      _web3dCtrl.updateState(_encodeWeb3DState());
+    }
+  }
+
+  String _encodeWeb3DState() {
+    final envPreset = GiftMountainCatalog.environmentById(
+      widget.mountain.environmentSettings.environmentId,
+    );
+    return jsonEncode(<String, dynamic>{
+      'environment': widget.mountain.environmentSettings.toMap(),
+      'envPreset': <String, dynamic>{
+        'id': envPreset.id,
+        'skyTopHex': envPreset.skyTopHex,
+        'skyBottomHex': envPreset.skyBottomHex,
+        'snowTintHex': envPreset.snowTintHex,
+        'pineTintHex': envPreset.pineTintHex,
+        'glowColorHex': envPreset.glowColorHex,
+      },
+      'character': widget.mountain.characterCustomization.toMap(),
+      'gifts': widget.gifts.map((g) => g.toMap()).toList(),
+      'reaction': widget.reaction.name,
+      'reactionNonce': widget.reactionNonce,
+    });
+  }
+
+  @override
   void dispose() {
     _ticker.dispose();
     super.dispose();
   }
 
   void _resetCamera() {
+    if (_web3dReady && !_web3dDisabled) {
+      _web3dCtrl.resetCamera();
+    }
     setState(() {
       _yaw = 0.06;
       _pitch = 0.34;
@@ -178,13 +222,35 @@ class _GiftMountain3DSceneState extends State<GiftMountain3DScene>
   }
 
   void _zoomBy(double delta) {
+    if (_web3dReady && !_web3dDisabled) {
+      _web3dCtrl.zoom(delta);
+    }
     setState(() {
       _distance = (_distance + delta).clamp(3.1, 8.2);
     });
   }
 
-  void _handleTapUp(TapUpDetails details) {
+  Future<void> _handleTapUp(TapUpDetails details, BoxConstraints box) async {
     final pos = details.localPosition;
+    if (_web3dReady && !_web3dDisabled && box.maxWidth > 1 && box.maxHeight > 1) {
+      final hit = await _web3dCtrl.hitTest(
+        (pos.dx / box.maxWidth).clamp(0.0, 1.0),
+        (pos.dy / box.maxHeight).clamp(0.0, 1.0),
+      );
+      if (hit.startsWith('gift:')) {
+        final giftId = hit.substring(5);
+        final match =
+            widget.gifts.where((g) => g.giftId == giftId).firstOrNull;
+        if (match != null) {
+          widget.onGiftTap?.call(match);
+          return;
+        }
+      } else if (hit == 'character') {
+        widget.onCharacterTap?.call();
+        return;
+      }
+    }
+
     // Check gifts front-to-back (smallest camera distance first)
     final sortedGifts = List<_ProjectedGiftHit>.from(_giftHits)
       ..sort((a, b) => a.depth.compareTo(b.depth));
@@ -212,110 +278,138 @@ class _GiftMountain3DSceneState extends State<GiftMountain3DScene>
     final envPreset = GiftMountainCatalog.environmentById(
       widget.mountain.environmentSettings.environmentId,
     );
-
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        Semantics(
-          label:
-              'Interactive 3D Gift Mountain scene for ${widget.mountain.ownerDisplayName}. '
-              'Drag to rotate camera, pinch or scroll to zoom, tap any 3D gift to inspect or open.',
-          child: Listener(
-            onPointerSignal: (event) {
-              if (event is PointerScrollEvent) {
-                _zoomBy(event.scrollDelta.dy * 0.0035);
+    final Widget? web3dWidget = _web3dDisabled
+        ? null
+        : buildPlatformWeb3DStage(
+            viewId: _web3dViewId,
+            initialStateJson: _encodeWeb3DState(),
+            controller: _web3dCtrl,
+            onReady: () {
+              if (mounted && !_web3dReady) {
+                setState(() => _web3dReady = true);
               }
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: _handleTapUp,
-              onScaleStart: (details) {
-                _baseScaleDistance = _distance;
-                _lastFocalPoint = details.localFocalPoint;
+            onUnavailable: () {
+              if (mounted && !_web3dDisabled) {
+                setState(() => _web3dDisabled = true);
+              }
+            },
+          );
+
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          ?web3dWidget,
+          if (web3dWidget == null || !_web3dReady)
+            AnimatedBuilder(
+              animation: _ticker,
+              builder: (context, _) {
+                final elapsedSec = _ticker.value * 60.0;
+                return CustomPaint(
+                  painter: _GiftMountainScenePainter(
+                    glbLoader: widget.glbLoader,
+                    mountain: widget.mountain,
+                    envPreset: envPreset,
+                    gifts: widget.gifts,
+                    highlightedGiftId: widget.highlightedGift?.giftId,
+                    reaction: widget.reaction,
+                    yaw: _yaw,
+                    pitch: _pitch,
+                    distance: _distance,
+                    timeSec: elapsedSec,
+                    snowParticles: _snowParticles,
+                    outGiftHits: _giftHits,
+                    outActorHits: _actorHits,
+                  ),
+                  size: Size.infinite,
+                );
               },
-              onScaleUpdate: (details) {
-                setState(() {
+            ),
+          Semantics(
+            label:
+                'Interactive 3D Gift Mountain scene for ${widget.mountain.ownerDisplayName}. '
+                'Drag to rotate camera, pinch or scroll to zoom, tap any 3D gift to inspect or open.',
+            child: Listener(
+              onPointerSignal: (event) {
+                if (event is PointerScrollEvent) {
+                  _zoomBy(event.scrollDelta.dy * 0.0035);
+                }
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTapUp: (details) => _handleTapUp(details, constraints),
+                onScaleStart: (details) {
+                  _baseScaleDistance = _distance;
+                  _lastFocalPoint = details.localFocalPoint;
+                },
+                onScaleUpdate: (details) {
                   if (_lastFocalPoint != null) {
                     final delta = details.localFocalPoint - _lastFocalPoint!;
-                    _yaw -= delta.dx * 0.0085;
-                    _pitch = (_pitch + delta.dy * 0.0065).clamp(0.10, 0.88);
-                    _lastFocalPoint = details.localFocalPoint;
+                    if (_web3dReady && !_web3dDisabled) {
+                      _web3dCtrl.orbit(delta.dx, delta.dy);
+                    }
+                    setState(() {
+                      _yaw -= delta.dx * 0.0085;
+                      _pitch = (_pitch + delta.dy * 0.0065).clamp(0.10, 0.88);
+                      _lastFocalPoint = details.localFocalPoint;
+                    });
                   }
                   if ((details.scale - 1.0).abs() > 0.01) {
-                    _distance =
+                    final nextDist =
                         (_baseScaleDistance / details.scale).clamp(3.1, 8.2);
+                    if (_web3dReady && !_web3dDisabled) {
+                      _web3dCtrl.zoom((nextDist - _distance) * 1.1);
+                    }
+                    setState(() => _distance = nextDist);
                   }
-                });
-              },
-              child: AnimatedBuilder(
-                animation: _ticker,
-                builder: (context, _) {
-                  final elapsedSec = _ticker.value * 60.0;
-                  return CustomPaint(
-                    painter: _GiftMountainScenePainter(
-                      glbLoader: widget.glbLoader,
-                      mountain: widget.mountain,
-                      envPreset: envPreset,
-                      gifts: widget.gifts,
-                      highlightedGiftId: widget.highlightedGift?.giftId,
-                      reaction: widget.reaction,
-                      yaw: _yaw,
-                      pitch: _pitch,
-                      distance: _distance,
-                      timeSec: elapsedSec,
-                      snowParticles: _snowParticles,
-                      outGiftHits: _giftHits,
-                      outActorHits: _actorHits,
-                    ),
-                    size: Size.infinite,
-                  );
                 },
               ),
             ),
           ),
-        ),
-        // Camera quick controls positioned as a vertical pill on the right edge
-        Positioned(
-          right: 14,
-          bottom: 104,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: const Color(0xBF0A192F),
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: Colors.white24),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                IconButton(
-                  tooltip: 'Zoom in 3D camera',
-                  constraints:
-                      const BoxConstraints(minWidth: 46, minHeight: 46),
-                  icon: const Icon(Icons.add_rounded, color: Colors.white),
-                  onPressed: () => _zoomBy(-0.55),
-                ),
-                IconButton(
-                  tooltip: 'Zoom out 3D camera',
-                  constraints:
-                      const BoxConstraints(minWidth: 46, minHeight: 46),
-                  icon: const Icon(Icons.remove_rounded, color: Colors.white),
-                  onPressed: () => _zoomBy(0.55),
-                ),
-                IconButton(
-                  tooltip: 'Reset 3D camera angle',
-                  constraints:
-                      const BoxConstraints(minWidth: 46, minHeight: 46),
-                  icon: const Icon(
-                    Icons.center_focus_strong_rounded,
-                    color: Colors.white,
+          // Camera quick controls positioned as a vertical pill on the right edge
+          Positioned(
+            right: 14,
+            bottom: 104,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xBF0A192F),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  IconButton(
+                    tooltip: 'Zoom in 3D camera',
+                    constraints:
+                        const BoxConstraints(minWidth: 46, minHeight: 46),
+                    icon: const Icon(Icons.add_rounded, color: Colors.white),
+                    onPressed: () => _zoomBy(-0.55),
                   ),
-                  onPressed: _resetCamera,
-                ),
-              ],
+                  IconButton(
+                    tooltip: 'Zoom out 3D camera',
+                    constraints:
+                        const BoxConstraints(minWidth: 46, minHeight: 46),
+                    icon: const Icon(Icons.remove_rounded, color: Colors.white),
+                    onPressed: () => _zoomBy(0.55),
+                  ),
+                  IconButton(
+                    tooltip: 'Reset 3D camera angle',
+                    constraints:
+                        const BoxConstraints(minWidth: 46, minHeight: 46),
+                    icon: const Icon(
+                      Icons.center_focus_strong_rounded,
+                      color: Colors.white,
+                    ),
+                    onPressed: _resetCamera,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

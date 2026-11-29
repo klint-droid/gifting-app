@@ -229,15 +229,13 @@ class CharacterCustomization {
   factory CharacterCustomization.fromMap(Map<String, dynamic>? map) {
     if (map == null) {
       return const CharacterCustomization(
-        characterId: 'elf',
-        bodyColorHex: '#299E5C',
-        outfitId: 'outfit_scarf',
-        accessoryIds: <String>['acc_santa_hat'],
+        characterId: 'santa',
+        bodyColorHex: '#F47280',
       );
     }
     return CharacterCustomization(
-      characterId: (map['characterId'] ?? 'elf') as String,
-      bodyColorHex: (map['bodyColorHex'] ?? '#299E5C') as String,
+      characterId: (map['characterId'] ?? 'santa') as String,
+      bodyColorHex: (map['bodyColorHex'] ?? '#F47280') as String,
       outfitId: map['outfitId'] as String?,
       accessoryIds: (map['accessoryIds'] as List<dynamic>? ?? const <dynamic>[])
           .map((e) => e.toString())
@@ -285,10 +283,10 @@ class EnvironmentPreset {
 
 class EnvironmentSettings {
   const EnvironmentSettings({
-    this.environmentId = 'classic_village',
-    this.snowIntensity = 0.65,
-    this.lightingPreset = 'cozy_twilight',
-    this.treeDensity = 6,
+    this.environmentId = 'frosty_daylight',
+    this.snowIntensity = 0.70,
+    this.lightingPreset = 'frosty_daylight',
+    this.treeDensity = 5,
     this.santaHostEnabled = true,
     this.showCabin = true,
   });
@@ -330,10 +328,10 @@ class EnvironmentSettings {
   factory EnvironmentSettings.fromMap(Map<String, dynamic>? map) {
     if (map == null) return const EnvironmentSettings();
     return EnvironmentSettings(
-      environmentId: (map['environmentId'] ?? 'classic_village') as String,
-      snowIntensity: ((map['snowIntensity'] ?? 0.65) as num).toDouble(),
-      lightingPreset: (map['lightingPreset'] ?? 'cozy_twilight') as String,
-      treeDensity: ((map['treeDensity'] ?? 6) as num).toInt().clamp(2, 10),
+      environmentId: (map['environmentId'] ?? 'frosty_daylight') as String,
+      snowIntensity: ((map['snowIntensity'] ?? 0.70) as num).toDouble(),
+      lightingPreset: (map['lightingPreset'] ?? 'frosty_daylight') as String,
+      treeDensity: ((map['treeDensity'] ?? 5) as num).toInt().clamp(2, 10),
       santaHostEnabled: (map['santaHostEnabled'] ?? true) as bool,
       showCabin: (map['showCabin'] ?? true) as bool,
     );

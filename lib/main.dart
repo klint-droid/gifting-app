@@ -10,7 +10,7 @@ import 'src/three_d/glb_loader.dart';
 import 'src/ui/festive_theme.dart';
 import 'src/ui/mountain_world_screen.dart';
 
-String _resolveInitialSlugFromUrl() {
+String? _resolveInitialSlugFromUrl() {
   final fragment = Uri.base.fragment;
   if (fragment.startsWith('/m/') && fragment.length > 3) {
     return ModerationValidator.sanitizeSlug(fragment.substring(3));
@@ -19,7 +19,7 @@ String _resolveInitialSlugFromUrl() {
   if (segments.length >= 2 && segments[0] == 'm') {
     return ModerationValidator.sanitizeSlug(segments[1]);
   }
-  return 'klint';
+  return null;
 }
 
 Future<void> main() async {
@@ -66,12 +66,15 @@ class _GiftMountainAppState extends State<GiftMountainApp> {
       routes: <RouteBase>[
         GoRoute(
           path: '/',
-          redirect: (_, _) => '/m/${widget.controller.activeSlug}',
+          builder: (context, state) => MountainWorldScreen(
+            controller: widget.controller,
+            slug: widget.controller.activeSlug ?? '',
+          ),
         ),
         GoRoute(
           path: '/m/:slug',
           builder: (context, state) {
-            final slug = state.pathParameters['slug'] ?? 'klint';
+            final slug = state.pathParameters['slug'] ?? '';
             return MountainWorldScreen(
               controller: widget.controller,
               slug: slug,

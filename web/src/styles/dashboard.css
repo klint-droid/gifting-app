@@ -1,0 +1,225 @@
+.dashboard-screen.full-assets-mode {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #0f253e;
+}
+.scene-wrap.full-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+.winter-scene { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.winter-scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.winter-scene-loading { display: grid; place-items: center; color: #e2f1f8; font-size: 14px; font-weight: 700; }
+.winter-scene-error { position: absolute; z-index: 4; left: 50%; bottom: 110px; transform: translateX(-50%); padding: 8px 12px; border-radius: 12px; background: rgba(22,46,61,.85); color: white; font-size: 12px; }
+
+.scene-camera-controls {
+  position: fixed;
+  z-index: 12;
+  right: 16px;
+  bottom: 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.32);
+  background: rgba(15,37,62,.52);
+  backdrop-filter: blur(14px);
+}
+.scene-camera-controls button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: white;
+  font-size: 17px;
+  font-weight: 800;
+}
+.scene-camera-controls button:hover { background: rgba(255,255,255,.18); }
+
+.hud-top-row {
+  position: fixed;
+  z-index: 15;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.hud-top-row > * { pointer-events: auto; }
+
+.hud-world-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 7px;
+  border: 1px solid rgba(255,255,255,.38);
+  border-radius: 999px;
+  background: rgba(244,249,252,.78);
+  backdrop-filter: blur(16px);
+  color: #17394c;
+  text-align: left;
+  box-shadow: 0 10px 26px rgba(10,25,47,.16);
+}
+.hud-world-pill img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+.hud-world-pill strong, .hud-world-pill small { display: block; line-height: 1.2; }
+.hud-world-pill strong { font-size: 13px; font-weight: 800; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-world-pill small { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 11px; color: #476878; font-weight: 700; }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; display: inline-block; }
+
+.actions-popover {
+  position: fixed;
+  z-index: 34;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px;
+  border: 1px solid rgba(255,255,255,.52);
+  border-radius: 999px;
+  background: rgba(15, 37, 62, 0.56);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 14px 32px rgba(8,22,38,.28);
+}
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 999px;
+  background: rgba(245,250,252,.92);
+  color: #17394c;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(10,25,47,.14);
+  transition: transform .15s ease;
+}
+.reaction-pill:hover { transform: translateY(-1px); }
+.reaction-pill.active { background: #e1534d; color: white; border-color: #e1534d; }
+
+.hud-right-actions { display: flex; align-items: center; gap: 8px; }
+.view-toggle-pill {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 999px;
+  background: rgba(245,250,252,.84);
+  backdrop-filter: blur(14px);
+  color: #17394c;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 10px 26px rgba(10,25,47,.14);
+}
+.view-toggle-pill.visitor { background: #e1534d; border-color: #e1534d; color: white; }
+
+.account-pill {
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: 999px;
+  background: rgba(20,57,78,.82);
+  backdrop-filter: blur(14px);
+  color: white;
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 10px 26px rgba(10,25,47,.18);
+}
+
+.mac-dock {
+  position: fixed;
+  z-index: 35;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 64px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.dock-item:hover { transform: translateY(-6px) scale(1.12); }
+.dock-icon {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: white;
+  box-shadow: 0 12px 24px rgba(8,22,38,.36), inset 0 1px 1px rgba(255,255,255,.45);
+}
+.mountain-icon { background: linear-gradient(145deg, #0ea5e9, #0369a1); }
+.actions-icon { background: linear-gradient(145deg, #f59e0b, #d97706); }
+.gifts-icon { background: linear-gradient(145deg, #f43f5e, #be123c); }
+.customize-icon { background: linear-gradient(145deg, #8b5cf6, #6d28d9); }
+.share-icon { background: linear-gradient(145deg, #10b981, #047857); }
+.dock-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #451a03;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  border: 2px solid white;
+}
+.dock-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(10, 25, 47, 0.78), 0 0 10px rgba(10, 25, 47, 0.45);
+}
+.dock-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.dock-item.active .dock-dot {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(10, 25, 47, 0.75);
+}

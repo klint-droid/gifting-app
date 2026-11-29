@@ -13,6 +13,10 @@ import 'catalog_data.dart';
 abstract class GiftMountainRepository {
   bool get isLiveFirebase;
 
+  /// Waits for initial auth state restoration on app boot so returning users
+  /// immediately resume their saved profile & Gift Mountain without flashing onboarding.
+  Future<AppUser?> waitForInitialAuth();
+
   Stream<AppUser?> watchCurrentUser();
   AppUser? get currentUser;
 
@@ -31,7 +35,6 @@ abstract class GiftMountainRepository {
   Future<void> sendPasswordReset(String email);
   Future<void> signOut();
 
-  /// Quick demo switcher (available in local/demo mode for testing Owner vs Admin).
   Future<void> signInAsDemoRole(UserRole role);
 
   Future<AppUser> updateProfile({
@@ -83,7 +86,6 @@ abstract class GiftMountainRepository {
     required String reason,
   });
 
-  // Admin operations (FR-058..FR-065)
   Stream<List<ModerationReport>> watchReports();
   Future<void> resolveReport({
     required ModerationReport report,
@@ -112,6 +114,8 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
   final FirebaseFirestore _db;
   final StreamController<AppUser?> _userController =
       StreamController<AppUser?>.broadcast();
+  final Completer<AppUser?> _initialAuthCompleter = Completer<AppUser?>();
+
   AppUser? _cachedUser;
   bool _suppressAuthListener = false;
 
@@ -121,11 +125,22 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
   @override
   AppUser? get currentUser => _cachedUser;
 
+  @override
+  Future<AppUser?> waitForInitialAuth() {
+    if (_initialAuthCompleter.isCompleted) {
+      return Future<AppUser?>.value(_cachedUser);
+    }
+    return _initialAuthCompleter.future.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () => _cachedUser,
+    );
+  }
+
   static String _friendlyAuthError(Object error) {
     if (error is fb_auth.FirebaseAuthException) {
       switch (error.code) {
         case 'email-already-in-use':
-          return 'An account with this email already exists. Switch to Sign In instead!';
+          return 'An account with this email already exists. Switch to Sign In!';
         case 'invalid-email':
           return 'Please enter a valid email address.';
         case 'weak-password':
@@ -133,9 +148,9 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
         case 'user-not-found':
         case 'wrong-password':
         case 'invalid-credential':
-          return 'Incorrect email or password. Please double-check and try again.';
+          return 'Incorrect email or password. Please check and try again.';
         case 'too-many-requests':
-          return 'Too many attempts right now. Please wait a moment and try again.';
+          return 'Too many attempts right now. Please wait a moment.';
         case 'network-request-failed':
           return 'Network error while reaching Firebase. Check your connection.';
       }
@@ -148,23 +163,46 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
     if (_suppressAuthListener) return;
     if (fbUser == null) {
       _cachedUser = null;
+      if (!_initialAuthCompleter.isCompleted) {
+        _initialAuthCompleter.complete(null);
+      }
       _userController.add(null);
       return;
     }
+
     try {
-      final doc = await _db.collection('users').doc(fbUser.uid).get();
-      if (doc.exists && doc.data() != null) {
-        _cachedUser = AppUser.fromMap(doc.data()!);
+      // 1. Check if the user ALREADY has a saved Gift Mountain in Firestore!
+      // If they do, its saved slug & displayName are the source of truth so
+      // logging back in ALWAYS restores their exact profile & mountain!
+      final existingMountain = await getMountainForOwner(fbUser.uid);
+
+      final userDoc = await _db.collection('users').doc(fbUser.uid).get();
+      if (userDoc.exists && userDoc.data() != null) {
+        var loadedUser = AppUser.fromMap(userDoc.data()!);
+        if (existingMountain != null &&
+            loadedUser.mountainSlug != existingMountain.uniqueSlug) {
+          loadedUser = loadedUser.copyWith(
+            mountainSlug: existingMountain.uniqueSlug,
+          );
+          await _db.collection('users').doc(fbUser.uid).set(
+                loadedUser.toMap(),
+                SetOptions(merge: true),
+              );
+        }
+        _cachedUser = loadedUser;
       } else {
-        final fallbackName = (fbUser.displayName?.trim().isNotEmpty ?? false)
-            ? fbUser.displayName!.trim()
-            : (fbUser.email?.split('@').first ?? 'Explorer');
-        var fallbackSlug = ModerationValidator.sanitizeSlug(fallbackName);
-        if (fallbackSlug.length < 2) fallbackSlug = 'mountain-$fallbackSlug';
-        if (!await isSlugAvailable(
-          fallbackSlug,
-          excludeMountainId: 'mtn_${fbUser.uid}',
-        )) {
+        final fallbackName = existingMountain?.ownerDisplayName ??
+            ((fbUser.displayName?.trim().isNotEmpty ?? false)
+                ? fbUser.displayName!.trim()
+                : (fbUser.email?.split('@').first ?? 'Explorer'));
+        var fallbackSlug = existingMountain?.uniqueSlug ??
+            ModerationValidator.sanitizeSlug(fallbackName);
+        if (fallbackSlug.length < 2) fallbackSlug = 'mtn-$fallbackSlug';
+        if (existingMountain == null &&
+            !await isSlugAvailable(
+              fallbackSlug,
+              excludeMountainId: 'mtn_${fbUser.uid}',
+            )) {
           fallbackSlug =
               '$fallbackSlug-${fbUser.uid.substring(0, 4).toLowerCase()}';
         }
@@ -179,16 +217,33 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
         );
         await _db.collection('users').doc(fbUser.uid).set(_cachedUser!.toMap());
       }
-      // Self-heal: guarantee the signed-in owner always has their Gift Mountain provisioned
-      final ensuredMountain = await ensureOwnerMountain(_cachedUser!);
-      if (ensuredMountain.uniqueSlug != _cachedUser!.mountainSlug) {
-        _cachedUser =
-            _cachedUser!.copyWith(mountainSlug: ensuredMountain.uniqueSlug);
+
+      // 2. Ensure the mountain & its slug mapping both exist in Firestore
+      final ensured = await ensureOwnerMountain(_cachedUser!);
+      if (ensured.uniqueSlug != _cachedUser!.mountainSlug) {
+        _cachedUser = _cachedUser!.copyWith(mountainSlug: ensured.uniqueSlug);
       }
-      _userController.add(_cachedUser);
     } catch (_) {
-      _userController.add(_cachedUser);
+      // Fallback user object from Firebase Auth token if offline
+      _cachedUser ??= AppUser(
+        userId: fbUser.uid,
+        username: ModerationValidator.sanitizeSlug(
+          fbUser.displayName ?? fbUser.email?.split('@').first ?? 'explorer',
+        ),
+        email: fbUser.email ?? '',
+        displayName: fbUser.displayName ?? 'Explorer',
+        mountainSlug: ModerationValidator.sanitizeSlug(
+          fbUser.displayName ?? fbUser.email?.split('@').first ?? 'explorer',
+        ),
+        role: UserRole.owner,
+        createdAt: DateTime.now(),
+      );
     }
+
+    if (!_initialAuthCompleter.isCompleted) {
+      _initialAuthCompleter.complete(_cachedUser);
+    }
+    _userController.add(_cachedUser);
   }
 
   @override
@@ -239,20 +294,21 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
         uniqueSlug: baseSlug,
         title: "$cleanName's Gift Mountain",
         welcomeNote:
-            'Welcome to my snowy Christmas mountain! Pick a 3D gift and leave a warm holiday message!',
-        environmentSettings: const EnvironmentSettings(),
+            'Welcome to my Christmas world! Pick a 3D gift and leave a holiday wish!',
+        environmentSettings: const EnvironmentSettings(
+          environmentId: 'frosty_daylight',
+        ),
         characterCustomization: const CharacterCustomization(
-          characterId: 'elf',
-          bodyColorHex: '#299E5C',
-          outfitId: 'outfit_scarf',
-          accessoryIds: <String>['acc_santa_hat'],
+          characterId: 'santa',
+          bodyColorHex: '#F47280',
+          outfitId: null,
+          accessoryIds: <String>[],
         ),
         privacySettings: const MountainPrivacySettings(),
         createdAt: now,
         updatedAt: now,
       );
 
-      // Provision user + personal mountain + unique slug atomically in one batch
       final batch = _db.batch();
       batch.set(_db.collection('users').doc(uid), appUser.toMap());
       batch.set(
@@ -270,6 +326,9 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
       await batch.commit();
 
       _cachedUser = appUser;
+      if (!_initialAuthCompleter.isCompleted) {
+        _initialAuthCompleter.complete(_cachedUser);
+      }
       _userController.add(appUser);
       return appUser;
     } catch (e) {
@@ -302,7 +361,7 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
   @override
   Future<void> sendPasswordReset(String email) async {
     if (email.trim().isEmpty) {
-      throw StateError('Enter your email address above first, then click Reset Password.');
+      throw StateError('Enter your email address above first.');
     }
     try {
       await _auth.sendPasswordResetEmail(email: email.trim());
@@ -320,7 +379,7 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
 
   @override
   Future<void> signInAsDemoRole(UserRole role) async {
-    throw UnsupportedError('Demo switcher is only enabled in local demo mode.');
+    throw UnsupportedError('Demo switcher is only enabled in local mode.');
   }
 
   @override
@@ -332,24 +391,28 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
     if (cleanName.isEmpty) {
       throw StateError('Display name cannot be empty.');
     }
-    await _db.collection('users').doc(userId).update({
-      'displayName': cleanName,
-    });
+    if (_cachedUser != null && _cachedUser!.userId == userId) {
+      _cachedUser = _cachedUser!.copyWith(displayName: cleanName);
+      await _db.collection('users').doc(userId).set(
+            _cachedUser!.toMap(),
+            SetOptions(merge: true),
+          );
+    } else {
+      await _db.collection('users').doc(userId).update({
+        'displayName': cleanName,
+      });
+    }
     await _auth.currentUser?.updateDisplayName(cleanName);
 
-    final mtnRef = _db.collection('mountains').doc('mtn_$userId');
-    final mtnSnap = await mtnRef.get();
-    if (mtnSnap.exists) {
-      await mtnRef.update({
+    final existingMtn = await getMountainForOwner(userId);
+    if (existingMtn != null) {
+      await _db.collection('mountains').doc(existingMtn.mountainId).update({
         'ownerDisplayName': cleanName,
         'updatedAt': DateTime.now().toIso8601String(),
       });
     }
 
-    if (_cachedUser != null && _cachedUser!.userId == userId) {
-      _cachedUser = _cachedUser!.copyWith(displayName: cleanName);
-      _userController.add(_cachedUser);
-    }
+    _userController.add(_cachedUser);
     return _cachedUser!;
   }
 
@@ -367,7 +430,19 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
   @override
   Future<GiftMountain> ensureOwnerMountain(AppUser user) async {
     final existing = await getMountainForOwner(user.userId);
-    if (existing != null) return existing;
+    if (existing != null) {
+      // Ensure the mountain_slugs lookup doc is also synced for existing mountains!
+      final slugRef = _db.collection('mountain_slugs').doc(existing.uniqueSlug);
+      final slugSnap = await slugRef.get();
+      if (!slugSnap.exists) {
+        await slugRef.set(<String, dynamic>{
+          'mountainId': existing.mountainId,
+          'ownerId': existing.ownerId,
+          'updatedAt': DateTime.now().toIso8601String(),
+        });
+      }
+      return existing;
+    }
 
     final mountainId = 'mtn_${user.userId}';
     var preferred = ModerationValidator.sanitizeSlug(
@@ -387,13 +462,15 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
       uniqueSlug: preferred,
       title: "${user.displayName}'s Gift Mountain",
       welcomeNote:
-          'Welcome to my snowy Christmas mountain! Pick a 3D gift and leave a warm holiday message!',
-      environmentSettings: const EnvironmentSettings(),
+          'Welcome to my Christmas world! Pick a 3D gift and leave a holiday wish!',
+      environmentSettings: const EnvironmentSettings(
+        environmentId: 'frosty_daylight',
+      ),
       characterCustomization: const CharacterCustomization(
-        characterId: 'elf',
-        bodyColorHex: '#299E5C',
-        outfitId: 'outfit_scarf',
-        accessoryIds: <String>['acc_santa_hat'],
+        characterId: 'santa',
+        bodyColorHex: '#F47280',
+        outfitId: null,
+        accessoryIds: <String>[],
       ),
       privacySettings: const MountainPrivacySettings(),
       createdAt: now,
@@ -417,8 +494,15 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
 
     final batch = _db.batch();
     batch.set(mountainRef, updated.toMap(), SetOptions(merge: true));
-    if (previousSlug != null && previousSlug != cleanSlug) {
-      batch.delete(_db.collection('mountain_slugs').doc(previousSlug));
+    if (previousSlug != null &&
+        previousSlug.isNotEmpty &&
+        previousSlug != cleanSlug) {
+      final oldSlugSnap =
+          await _db.collection('mountain_slugs').doc(previousSlug).get();
+      if (oldSlugSnap.exists &&
+          oldSlugSnap.data()?['ownerId'] == updated.ownerId) {
+        batch.delete(_db.collection('mountain_slugs').doc(previousSlug));
+      }
     }
     batch.set(
       _db.collection('mountain_slugs').doc(cleanSlug),
@@ -428,14 +512,16 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
         'updatedAt': updated.updatedAt.toIso8601String(),
       },
     );
-    batch.set(
-      _db.collection('users').doc(updated.ownerId),
-      <String, dynamic>{'mountainSlug': cleanSlug},
-      SetOptions(merge: true),
-    );
+    if (_cachedUser != null && _cachedUser!.userId == updated.ownerId) {
+      _cachedUser = _cachedUser!.copyWith(mountainSlug: cleanSlug);
+      batch.set(
+        _db.collection('users').doc(updated.ownerId),
+        _cachedUser!.toMap(),
+        SetOptions(merge: true),
+      );
+    }
     await batch.commit();
     if (_cachedUser?.userId == updated.ownerId) {
-      _cachedUser = _cachedUser!.copyWith(mountainSlug: cleanSlug);
       _userController.add(_cachedUser);
     }
     return updated;
@@ -463,32 +549,55 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
     StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? slugSub;
     StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? mtnSub;
 
+    void listenMountainDoc(String mountainId) {
+      mtnSub?.cancel();
+      mtnSub = _db.collection('mountains').doc(mountainId).snapshots().listen(
+        (mtnSnap) {
+          if (!mtnSnap.exists || mtnSnap.data() == null) {
+            controller.add(null);
+          } else {
+            controller.add(GiftMountain.fromMap(mtnSnap.data()!));
+          }
+        },
+        onError: (_) => controller.add(null),
+      );
+    }
+
     slugSub = _db
         .collection('mountain_slugs')
         .doc(cleanSlug)
         .snapshots()
         .listen(
-      (slugSnap) {
-        mtnSub?.cancel();
+      (slugSnap) async {
         final mountainId = slugSnap.data()?['mountainId'] as String?;
-        if (!slugSnap.exists || mountainId == null || mountainId.isEmpty) {
-          controller.add(null);
+        if (slugSnap.exists && mountainId != null && mountainId.isNotEmpty) {
+          listenMountainDoc(mountainId);
           return;
         }
-        mtnSub = _db
-            .collection('mountains')
-            .doc(mountainId)
-            .snapshots()
-            .listen(
-          (mtnSnap) {
-            if (!mtnSnap.exists || mtnSnap.data() == null) {
-              controller.add(null);
-            } else {
-              controller.add(GiftMountain.fromMap(mtnSnap.data()!));
-            }
-          },
-          onError: (_) => controller.add(null),
-        );
+        // Fallback 1: if signed-in user owns this slug, stream their mountain directly
+        final uid = _auth.currentUser?.uid;
+        if (uid != null) {
+          final ownDoc = await _db.collection('mountains').doc('mtn_$uid').get();
+          if (ownDoc.exists &&
+              ownDoc.data()?['uniqueSlug'] == cleanSlug) {
+            listenMountainDoc('mtn_$uid');
+            return;
+          }
+        }
+        // Fallback 2: query public mountains by uniqueSlug
+        try {
+          final q = await _db
+              .collection('mountains')
+              .where('uniqueSlug', isEqualTo: cleanSlug)
+              .where('privacySettings.isPublicLinkEnabled', isEqualTo: true)
+              .limit(1)
+              .get();
+          if (q.docs.isNotEmpty) {
+            listenMountainDoc(q.docs.first.id);
+            return;
+          }
+        } catch (_) {}
+        controller.add(null);
       },
       onError: (_) => controller.add(null),
     );
@@ -693,12 +802,12 @@ class FirestoreGiftMountainRepository implements GiftMountainRepository {
   }
 }
 
-/// Persisted reactive local/demo implementation matching Firestore semantics
-/// so the app runs out-of-the-box before `flutterfire configure` is run.
+/// Persisted local implementation (used in offline tests or without Firebase config).
+/// Starts with ZERO hardcoded gifts — only real submitted gifts appear!
 class LocalDemoGiftMountainRepository implements GiftMountainRepository {
   LocalDemoGiftMountainRepository._();
 
-  static const String _storageKey = 'gift_mountain_demo_state_v1';
+  static const String _storageKey = 'gift_mountain_local_state_v2';
 
   static Future<LocalDemoGiftMountainRepository> create({
     SharedPreferences? prefs,
@@ -730,6 +839,9 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
 
   @override
   AppUser? get currentUser => _activeUser;
+
+  @override
+  Future<AppUser?> waitForInitialAuth() async => _activeUser;
 
   String _nextId(String prefix) {
     _idCounter += 1;
@@ -774,9 +886,7 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
           _activeUser = _users[activeId];
         }
         if (_mountains.isNotEmpty) return;
-      } catch (_) {
-        // Fall through to clean seed
-      }
+      } catch (_) {}
     }
     _seedInitialWorld();
   }
@@ -790,16 +900,16 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
       displayName: 'Klint',
       mountainSlug: 'klint',
       role: UserRole.owner,
-      createdAt: now.subtract(const Duration(days: 5)),
+      createdAt: now,
     );
     final admin = AppUser(
       userId: 'user_admin',
-      username: 'northpole-admin',
+      username: 'admin',
       email: 'admin@giftmountain.app',
-      displayName: 'North Pole Admin',
+      displayName: 'Admin',
       mountainSlug: 'klint',
       role: UserRole.admin,
-      createdAt: now.subtract(const Duration(days: 10)),
+      createdAt: now,
     );
 
     _users[klint.userId] = klint;
@@ -815,135 +925,21 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
       uniqueSlug: 'klint',
       title: "Klint's Gift Mountain",
       welcomeNote:
-          'Ho ho ho! Leave a virtual present with your favorite memory, joke, or Christmas wish!',
+          'Welcome to my Christmas world! Pick a 3D gift and leave a holiday wish!',
       environmentSettings: const EnvironmentSettings(
-        environmentId: 'classic_village',
-        snowIntensity: 0.70,
-        lightingPreset: 'cozy_twilight',
-        treeDensity: 7,
-        santaHostEnabled: true,
-        showCabin: true,
+        environmentId: 'frosty_daylight',
       ),
       characterCustomization: const CharacterCustomization(
-        characterId: 'elf',
-        bodyColorHex: '#299E5C',
-        outfitId: 'outfit_scarf',
-        accessoryIds: <String>['acc_santa_hat', 'acc_glasses'],
-        faceId: 'cheerful',
+        characterId: 'santa',
+        bodyColorHex: '#F47280',
       ),
-      privacySettings: const MountainPrivacySettings(
-        isPublicLinkEnabled: true,
-        allowAnonymousGifts: true,
-        allowMessageFreeGifts: false,
-        maxMessageLength: 320,
-      ),
-      createdAt: now.subtract(const Duration(days: 5)),
+      privacySettings: const MountainPrivacySettings(),
+      createdAt: now,
       updatedAt: now,
     );
     _mountains[mountain.mountainId] = mountain;
-
-    final seedSpecs = <Map<String, Object>>[
-      {
-        'sender': 'Maya',
-        'anon': false,
-        'type': 'present_classic',
-        'color': '#DC2626',
-        'cat': 'Appreciation',
-        'msg':
-            'Thank you for always bringing energy and kindness to every late-night project sprint this year! Merry Christmas!',
-        'opened': true,
-      },
-      {
-        'sender': 'Leo',
-        'anon': false,
-        'type': 'snow_globe',
-        'color': '#0EA5E9',
-        'cat': 'Favorite Memory',
-        'msg':
-            'Remember when we got caught in the sudden downpour grabbing ramen after finals? Still my favorite laugh of the year!',
-        'opened': false,
-      },
-      {
-        'sender': 'Anonymous',
-        'anon': true,
-        'type': 'golden_star_box',
-        'color': '#7E22CE',
-        'cat': 'Warm Wish',
-        'msg':
-            'Wishing you big adventures, cozy mornings, and a mountain of joy in the coming New Year!',
-        'opened': false,
-      },
-      {
-        'sender': 'Sofia',
-        'anon': false,
-        'type': 'teddy_bear',
-        'color': '#B45309',
-        'cat': 'Friendship Note',
-        'msg':
-            'Sending a warm holiday bear hug from across the miles! Let\'s catch up over hot cocoa soon.',
-        'opened': false,
-      },
-      {
-        'sender': 'Noah',
-        'anon': false,
-        'type': 'candy_box',
-        'color': '#EC4899',
-        'cat': 'Holiday Joke',
-        'msg':
-            'What do snowmen eat for breakfast? Frosted Flakes! Hope your holidays are extra sweet!',
-        'opened': true,
-      },
-      {
-        'sender': 'Hannah',
-        'anon': false,
-        'type': 'lantern_gift',
-        'color': '#334155',
-        'cat': 'Christmas Greeting',
-        'msg':
-            'May your home be warm, your cocoa marshmallow-topped, and your holidays bright!',
-        'opened': false,
-      },
-    ];
-
-    final seededGifts = <GiftItem>[];
-    for (int i = 0; i < seedSpecs.length; i++) {
-      final spec = seedSpecs[i];
-      final typeId = spec['type']! as String;
-      final asset = GiftMountainCatalog.giftById(typeId);
-      final pos = GiftPlacementPlanner.computeNextPosition(seededGifts);
-      seededGifts.add(
-        GiftItem(
-          giftId: 'gift_seed_$i',
-          mountainId: mountain.mountainId,
-          senderName: spec['sender']! as String,
-          isAnonymous: spec['anon']! as bool,
-          giftType: asset.id,
-          giftAssetPath: asset.glbPath,
-          accentColorHex: spec['color']! as String,
-          messageCategory: spec['cat']! as String,
-          message: spec['msg']! as String,
-          isOpened: spec['opened']! as bool,
-          isArchived: false,
-          position: pos,
-          createdAt: now.subtract(Duration(hours: (seedSpecs.length - i) * 5)),
-        ),
-      );
-    }
-    _giftsByMountain[mountain.mountainId] = seededGifts;
-
-    _reports.add(
-      ModerationReport(
-        reportId: 'rep_demo_1',
-        mountainId: mountain.mountainId,
-        mountainSlug: mountain.uniqueSlug,
-        giftId: seededGifts.last.giftId,
-        senderNameSnapshot: 'Sample Flagged Note',
-        giftMessageSnapshot: 'Sample report item for reviewing admin tools.',
-        reportReason: 'Spam check verification',
-        status: ReportStatus.pending,
-        createdAt: now.subtract(const Duration(hours: 2)),
-      ),
-    );
+    // Zero hardcoded fake gifts!
+    _giftsByMountain[mountain.mountainId] = <GiftItem>[];
     _persist();
   }
 
@@ -976,10 +972,7 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
     required String username,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
-    final existing = _users.values.where(
-      (u) => u.email.toLowerCase() == cleanEmail,
-    );
-    if (existing.isNotEmpty) {
+    if (_users.values.any((u) => u.email.toLowerCase() == cleanEmail)) {
       throw StateError('An account with $cleanEmail already exists.');
     }
 
@@ -1003,19 +996,19 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
     _userStream.add(_activeUser);
 
     final newMountain = GiftMountain(
-      mountainId: _nextId('mtn'),
+      mountainId: 'mtn_${user.userId}',
       ownerId: user.userId,
       ownerDisplayName: user.displayName,
       uniqueSlug: slug,
       title: "${user.displayName}'s Gift Mountain",
       welcomeNote:
-          'Welcome to my Christmas world! Pick a 3D gift and leave a holiday note!',
-      environmentSettings: const EnvironmentSettings(),
+          'Welcome to my Christmas world! Pick a 3D gift and leave a holiday wish!',
+      environmentSettings: const EnvironmentSettings(
+        environmentId: 'frosty_daylight',
+      ),
       characterCustomization: const CharacterCustomization(
-        characterId: 'elf',
-        bodyColorHex: '#299E5C',
-        outfitId: 'outfit_sweater',
-        accessoryIds: <String>['acc_santa_hat'],
+        characterId: 'santa',
+        bodyColorHex: '#F47280',
       ),
       privacySettings: const MountainPrivacySettings(),
       createdAt: DateTime.now(),
@@ -1037,16 +1030,11 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
         .where((u) => u.email.toLowerCase() == cleanEmail)
         .toList();
     if (match.isEmpty) {
-      throw StateError(
-        'No account found for $cleanEmail. Try klint@giftmountain.app or create a new account!',
-      );
+      throw StateError('No account found for $cleanEmail.');
     }
     final savedPwd = _passwords[cleanEmail];
-    if (savedPwd != null && savedPwd != password && password.isNotEmpty) {
-      // Allow demo sign-in if password matches or user enters demo credentials
-      if (password.length < 4) {
-        throw StateError('Invalid password.');
-      }
+    if (savedPwd != null && savedPwd != password && password.length < 4) {
+      throw StateError('Invalid password.');
     }
     _activeUser = match.first;
     _userStream.add(_activeUser);
@@ -1114,19 +1102,19 @@ class LocalDemoGiftMountainRepository implements GiftMountainRepository {
     if (existing != null) return existing;
     final now = DateTime.now();
     final created = GiftMountain(
-      mountainId: _nextId('mtn'),
+      mountainId: 'mtn_${user.userId}',
       ownerId: user.userId,
       ownerDisplayName: user.displayName,
       uniqueSlug: ModerationValidator.sanitizeSlug(user.mountainSlug),
       title: "${user.displayName}'s Gift Mountain",
       welcomeNote:
-          'Welcome to my Christmas world! Pick a 3D gift and leave a holiday note!',
-      environmentSettings: const EnvironmentSettings(),
+          'Welcome to my Christmas world! Pick a 3D gift and leave a holiday wish!',
+      environmentSettings: const EnvironmentSettings(
+        environmentId: 'frosty_daylight',
+      ),
       characterCustomization: const CharacterCustomization(
-        characterId: 'elf',
-        bodyColorHex: '#299E5C',
-        outfitId: 'outfit_scarf',
-        accessoryIds: <String>['acc_santa_hat'],
+        characterId: 'santa',
+        bodyColorHex: '#F47280',
       ),
       privacySettings: const MountainPrivacySettings(),
       createdAt: now,

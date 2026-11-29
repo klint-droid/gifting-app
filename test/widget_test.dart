@@ -138,9 +138,9 @@ void main() {
       await tester.pumpWidget(GiftMountainApp(controller: controller));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Verify Klint's Gift Mountain header & Owner controls load
-      expect(find.text("Klint's Gift Mountain"), findsOneWidget);
-      expect(find.text('Open Gifts (6)'), findsOneWidget);
+      // Verify Klint's Gift Mountain header & Owner controls load with zero hardcoded gifts
+      expect(find.text("Klint's Gift Mountain"), findsWidgets);
+      expect(find.text('Open Gifts (0)'), findsOneWidget);
 
       // Switch to Visitor View (simulating a friend opening the link without registering)
       await tester.tap(find.text('Owner View'));
@@ -160,8 +160,8 @@ void main() {
       expect(err, isNull);
       await tester.pump(const Duration(milliseconds: 250));
 
-      expect(controller.visibleGifts.length, equals(7));
-      expect(find.text('7 Gifts'), findsOneWidget);
+      expect(controller.visibleGifts.length, equals(1));
+      expect(find.text('1 Gifts'), findsOneWidget);
 
       controller.dispose();
       await tester.binding.setSurfaceSize(null);

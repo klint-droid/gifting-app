@@ -38,6 +38,8 @@ migrate_working_dir/
 /web/dist/
 /web/.vite/
 /web/public/mountain/
+/web/.env.local
+.env*.local
 /.firebase/hosting.*.cache
 
 # Symbolication related

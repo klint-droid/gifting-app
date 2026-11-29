@@ -1,0 +1,157 @@
+.landing-screen {
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 24px;
+  background:
+    radial-gradient(circle at 75% 42%, rgba(255,255,255,.94) 0 10%, rgba(214,235,235,.68) 28%, transparent 50%),
+    linear-gradient(135deg, #dcebed 0%, #eef5f3 48%, #d7e7e8 100%);
+}
+.landing-nav {
+  position: relative;
+  z-index: 20;
+  width: min(1180px, calc(100% - 28px));
+  height: 70px;
+  margin: 16px auto 0;
+  padding: 0 16px;
+  display: grid;
+  grid-template-columns: 220px 1fr auto;
+  align-items: center;
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 20px;
+  background: rgba(248,251,250,.84);
+  box-shadow: 0 14px 42px rgba(76,123,133,.11);
+  backdrop-filter: blur(18px);
+}
+.landing-links { display: flex; justify-content: center; gap: 28px; align-items: center; }
+.landing-links a { color: #5d7681; text-decoration: none; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.landing-links a:hover { color: #cf4b46; }
+.mobile-menu-action { display: none; }
+.landing-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.text-button {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  color: #31566a;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.menu-button { display: none; width: 40px; height: 40px; border-radius: 12px; color: #31566a; background: white; }
+
+.hero {
+  position: relative;
+  z-index: 6;
+  width: min(1180px, calc(100% - 28px));
+  flex: 1;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 44% 56%;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 0 24px;
+}
+.hero-copy { position: relative; z-index: 8; }
+.hero-kicker {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: #bd7a32;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+.hero h1 {
+  margin: 0;
+  color: #17394c;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(38px, 4.8vw, 66px);
+  line-height: .96;
+  letter-spacing: -2.2px;
+}
+.hero h1 span { color: #ce5149; }
+.hero-copy > p {
+  max-width: 480px;
+  margin: 18px 0 22px;
+  color: #5b7581;
+  font-size: 15.5px;
+  line-height: 1.68;
+}
+.hero-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.landing-reaction-hint { margin-top: 22px; }
+.landing-reaction-hint > span { display: block; font-size: 12px; font-weight: 700; color: #5f7a86; margin-bottom: 8px; }
+.mini-reaction-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-pill {
+  border: 1px solid rgba(255,255,255,.95);
+  background: rgba(255,255,255,.78);
+  color: #24485a;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(70,114,126,.08);
+}
+.mini-pill:hover { background: #ffffff; transform: translateY(-1px); }
+
+.hero-3d-stage {
+  position: relative;
+  height: clamp(360px, 56vh, 540px);
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.75);
+  background: radial-gradient(circle at 50% 54%, rgba(255,255,255,.7) 0%, rgba(195,222,228,.4) 100%);
+  box-shadow: 0 22px 54px rgba(68,117,128,.14);
+}
+.drag-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(23,57,76,.66);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.steps-strip {
+  position: relative;
+  z-index: 12;
+  width: min(820px, calc(100% - 28px));
+  margin: 0 auto;
+  padding: 16px 22px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  border: 1px solid rgba(255,255,255,.92);
+  border-radius: 20px;
+  background: rgba(255,255,255,.88);
+  box-shadow: 0 16px 40px rgba(68,117,128,.12);
+  backdrop-filter: blur(14px);
+}
+.steps-strip article { display: flex; align-items: center; gap: 11px; }
+.steps-strip article > span {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #edf4f3;
+  color: #d59a45;
+  font-size: 11px;
+  font-weight: 900;
+}
+.steps-strip article strong, .steps-strip article small { display: block; }
+.steps-strip article strong { color: #31566a; font-size: 12.5px; }
+.steps-strip article small { margin-top: 2px; color: #7e939b; font-size: 11px; }

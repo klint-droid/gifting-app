@@ -7,14 +7,14 @@ import '../data/gift_mountain_repository.dart';
 import '../models/gift_mountain_models.dart';
 import '../three_d/glb_loader.dart';
 
-/// Central reactive controller managing user session, active Gift Mountain
-/// stream, real-time gifts, character reactions, visitor preview mode, and
-/// admin asset/moderation state.
+/// Central reactive controller managing user session, saved Gift Mountain
+/// restoration, real-time gifts, autonomous/triggered character reactions,
+/// and landing vs personal-mountain modes.
 class GiftMountainController extends ChangeNotifier {
   GiftMountainController({
     required this.repository,
     required this.glbLoader,
-    String initialSlug = 'klint',
+    String? initialSlug,
   }) : _activeSlug = initialSlug {
     _init();
   }
@@ -22,19 +22,43 @@ class GiftMountainController extends ChangeNotifier {
   final GiftMountainRepository repository;
   final GlbLoader glbLoader;
 
+  static final GiftMountain _landingStageMountain = GiftMountain(
+    mountainId: 'landing_stage',
+    ownerId: 'landing_stage',
+    ownerDisplayName: 'Gift Mountain',
+    uniqueSlug: 'welcome',
+    title: 'Gift Mountain',
+    welcomeNote:
+        'Create your 3D Christmas world and collect virtual presents filled with messages from friends!',
+    environmentSettings: const EnvironmentSettings(
+      environmentId: 'frosty_daylight',
+      snowIntensity: 0.72,
+      treeDensity: 5,
+      santaHostEnabled: true,
+      showCabin: true,
+    ),
+    characterCustomization: const CharacterCustomization(
+      characterId: 'santa',
+      bodyColorHex: '#F47280',
+    ),
+    privacySettings: const MountainPrivacySettings(),
+    createdAt: DateTime(2026, 12, 1),
+    updatedAt: DateTime(2026, 12, 1),
+  );
+
   AppUser? _currentUser;
   GiftMountain? _activeMountain;
   List<GiftItem> _gifts = const <GiftItem>[];
   List<ModerationReport> _reports = const <ModerationReport>[];
   Map<String, bool> _assetAvailability = const <String, bool>{};
 
-  String _activeSlug;
+  String? _activeSlug;
   bool _previewAsVisitor = false;
   bool _isLoading = true;
   CharacterReaction _characterReaction = CharacterReaction.idle;
+  int _reactionNonce = 0;
   GiftItem? _highlightedGift;
   DateTime? _lastGiftSentAt;
-  String? _santaBubbleMessage;
 
   StreamSubscription<AppUser?>? _userSub;
   StreamSubscription<GiftMountain?>? _mountainSub;
@@ -45,6 +69,13 @@ class GiftMountainController extends ChangeNotifier {
 
   AppUser? get currentUser => _currentUser;
   GiftMountain? get activeMountain => _activeMountain;
+
+  /// Always returns a valid 3D mountain model to render on screen (either the
+  /// active user/friend mountain or the live 3D landing world with 0 gifts).
+  GiftMountain get stageMountain => _activeMountain ?? _landingStageMountain;
+
+  bool get isLandingMode => _activeMountain == null;
+
   List<GiftItem> get allGifts => _gifts;
   List<GiftItem> get visibleGifts =>
       _gifts.where((g) => !g.isArchived).toList();
@@ -57,15 +88,13 @@ class GiftMountainController extends ChangeNotifier {
   int get pendingReportCount =>
       _reports.where((r) => r.status == ReportStatus.pending).length;
 
-  String get activeSlug => _activeSlug;
+  String? get activeSlug => _activeSlug;
   bool get isLoading => _isLoading;
   bool get previewAsVisitor => _previewAsVisitor;
   CharacterReaction get characterReaction => _characterReaction;
+  int get reactionNonce => _reactionNonce;
   GiftItem? get highlightedGift => _highlightedGift;
-  String? get santaBubbleMessage => _santaBubbleMessage;
 
-  /// True when the signed-in user owns the currently viewed mountain and hasn't
-  /// toggled "Visitor Preview" mode.
   bool get isOwnerOfActiveMountain {
     if (_previewAsVisitor) return false;
     if (_currentUser == null || _activeMountain == null) return false;
@@ -100,15 +129,26 @@ class GiftMountainController extends ChangeNotifier {
           .toList();
 
   Future<void> _init() async {
-    // Preload core environment & character .glb models in parallel
     unawaited(_preloadEssentialGlbs());
+
+    _availSub = repository.watchCatalogAvailability().listen(
+      (map) {
+        _assetAvailability = map;
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
+
+    // Wait for Firebase Auth session restoration FIRST so returning signed-in
+    // users immediately land on their saved Gift Mountain!
+    final restoredUser = await repository.waitForInitialAuth();
+    _currentUser = restoredUser;
 
     _userSub = repository.watchCurrentUser().listen(
       (user) {
         final previousUserId = _currentUser?.userId;
         _currentUser = user;
 
-        // Only admins may subscribe to the platform moderation queue
         _reportsSub?.cancel();
         if (user != null && user.isAdmin) {
           _reportsSub = repository.watchReports().listen(
@@ -122,13 +162,15 @@ class GiftMountainController extends ChangeNotifier {
           _reports = const <ModerationReport>[];
         }
 
-        // When a user signs in (or restores session) and no mountain is loaded yet,
-        // automatically open their personal Gift Mountain!
+        // If user just signed in (or session restored on landing) and no friend
+        // mountain is currently open, jump straight to their saved mountain!
         if (user != null &&
             user.mountainSlug.isNotEmpty &&
-            (_activeMountain == null || previousUserId != user.userId) &&
-            (_activeMountain == null || _activeSlug == 'klint')) {
+            (_activeMountain == null || previousUserId != user.userId)) {
           unawaited(openMountainBySlug(user.mountainSlug));
+        } else if (user == null && previousUserId != null) {
+          // Signed out: return cleanly to live 3D landing overlay mode
+          enterLandingMode();
         }
 
         notifyListeners();
@@ -136,15 +178,14 @@ class GiftMountainController extends ChangeNotifier {
       onError: (_) {},
     );
 
-    _availSub = repository.watchCatalogAvailability().listen(
-      (map) {
-        _assetAvailability = map;
-        notifyListeners();
-      },
-      onError: (_) {},
-    );
-
-    await openMountainBySlug(_activeSlug);
+    if (_activeSlug != null && _activeSlug!.isNotEmpty) {
+      await openMountainBySlug(_activeSlug!);
+    } else if (restoredUser != null && restoredUser.mountainSlug.isNotEmpty) {
+      await openMountainBySlug(restoredUser.mountainSlug);
+    } else {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<void> _preloadEssentialGlbs() async {
@@ -161,9 +202,19 @@ class GiftMountainController extends ChangeNotifier {
     try {
       await glbLoader.preloadAll(paths);
       notifyListeners();
-    } catch (_) {
-      // Individual widgets also load on demand if any asset wasn't preloaded
-    }
+    } catch (_) {}
+  }
+
+  void enterLandingMode() {
+    _mountainSub?.cancel();
+    _giftsSub?.cancel();
+    _activeSlug = null;
+    _activeMountain = null;
+    _gifts = const <GiftItem>[];
+    _highlightedGift = null;
+    _previewAsVisitor = false;
+    _isLoading = false;
+    notifyListeners();
   }
 
   Future<void> openMountainBySlug(String slug) async {
@@ -182,20 +233,13 @@ class GiftMountainController extends ChangeNotifier {
         _activeMountain = mtn;
         _isLoading = false;
 
-        if (mtn != null && _santaBubbleMessage == null) {
-          _santaBubbleMessage =
-              'Ho ho ho! Welcome to ${mtn.ownerDisplayName}\'s Gift Mountain! '
-              'Tap a present or leave something special under the tree!';
-        }
-
         if (mtn != null && mtn.mountainId != previousId) {
           _giftsSub?.cancel();
           _giftsSub = repository.watchGifts(mtn.mountainId).listen(
             (giftList) {
-              final hadFewer =
-                  _gifts.isNotEmpty && giftList.length > _gifts.length;
+              final hadMore = giftList.length > _gifts.length;
               _gifts = giftList;
-              if (hadFewer) {
+              if (hadMore && _gifts.isNotEmpty) {
                 triggerReaction(CharacterReaction.celebrate);
               }
               notifyListeners();
@@ -216,43 +260,19 @@ class GiftMountainController extends ChangeNotifier {
 
   void setPreviewAsVisitor(bool value) {
     _previewAsVisitor = value;
-    if (value && _activeMountain != null) {
-      _santaBubbleMessage =
-          'Ho ho ho! Viewing ${_activeMountain!.ownerDisplayName}\'s mountain '
-          'just like a visiting friend — no login required to send a gift!';
+    if (value) {
       triggerReaction(CharacterReaction.wave);
-    } else {
-      _santaBubbleMessage = null;
     }
-    notifyListeners();
-  }
-
-  void dismissSantaBubble() {
-    _santaBubbleMessage = null;
-    notifyListeners();
-  }
-
-  void cycleSantaDialogue() {
-    if (_activeMountain == null) return;
-    final name = _activeMountain!.ownerDisplayName;
-    final count = visibleGifts.length;
-    final lines = <String>[
-      'Ho ho ho! Welcome to $name\'s Gift Mountain! Look at all $count wonderful presents!',
-      'Every gift holds a warm holiday message, memory, or joke for $name!',
-      'Tip: Drag to orbit around the 3D snowy mountain, pinch or scroll to zoom!',
-      'Would you like to wrap a special 3D Christmas gift for $name today?',
-    ];
-    final idx = lines.indexOf(_santaBubbleMessage ?? '');
-    _santaBubbleMessage = lines[(idx + 1) % lines.length];
     notifyListeners();
   }
 
   void triggerReaction(
     CharacterReaction reaction, {
-    Duration duration = const Duration(milliseconds: 2800),
+    Duration duration = const Duration(milliseconds: 3200),
   }) {
     _reactionResetTimer?.cancel();
     _characterReaction = reaction;
+    _reactionNonce += 1;
     notifyListeners();
     if (reaction != CharacterReaction.idle) {
       _reactionResetTimer = Timer(duration, () {
@@ -279,7 +299,7 @@ class GiftMountainController extends ChangeNotifier {
     required String message,
   }) async {
     final mtn = _activeMountain;
-    if (mtn == null) return 'Gift Mountain not found.';
+    if (mtn == null) return 'Please open a Gift Mountain first.';
 
     final validationError = ModerationValidator.validateGiftSubmission(
       privacy: mtn.privacySettings,
@@ -303,9 +323,6 @@ class GiftMountainController extends ChangeNotifier {
     );
     _lastGiftSentAt = DateTime.now();
     _highlightedGift = created;
-    _santaBubbleMessage =
-        'Ho ho ho! Special delivery from ${created.displaySender}! '
-        'Watch ${mtn.ownerDisplayName}\'s Gift Mountain grow!';
     triggerReaction(
       CharacterReaction.celebrate,
       duration: const Duration(seconds: 4),
@@ -332,16 +349,16 @@ class GiftMountainController extends ChangeNotifier {
     if (saved.uniqueSlug != _activeSlug) {
       await openMountainBySlug(saved.uniqueSlug);
     }
-    triggerReaction(CharacterReaction.jump);
+    triggerReaction(CharacterReaction.celebrate);
     notifyListeners();
   }
 
   String shareableUrlFor(GiftMountain mountain) {
     final base = Uri.base;
     if (kIsWeb && (base.scheme == 'http' || base.scheme == 'https')) {
-      return '${base.origin}/mountain/#/m/${mountain.uniqueSlug}';
+      return '${base.origin}/#/m/${mountain.uniqueSlug}';
     }
-    return 'https://gifting-app-a790f.web.app/mountain/#/m/${mountain.uniqueSlug}';
+    return 'https://gifting-app-a790f.web.app/#/m/${mountain.uniqueSlug}';
   }
 
   @override
