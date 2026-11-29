@@ -207,12 +207,6 @@ function AuthScreen({ initialMode, onSuccess, onBack }: { initialMode: AuthMode;
               {mode === 'register' ? 'Create account' : 'Log in'} <ArrowRight size={17} />
             </button>
           </form>
-
-          <div className="auth-divider"><span>or continue with</span></div>
-          <div className="social-auth">
-            <button type="button"><b>G</b> Google</button>
-            <button type="button"><b>●</b> Apple</button>
-          </div>
         </div>
       </section>
     </main>

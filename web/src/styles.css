@@ -303,12 +303,6 @@ button { cursor: pointer; }
 .checkbox-row { display:grid!important; grid-template-columns:18px 1fr; align-items:center; gap:8px!important; font-weight:600!important; }
 .checkbox-row input { width:16px; height:16px; margin:0; accent-color:#d95a52; }
 .auth-submit { height:50px; display:flex; align-items:center; justify-content:center; gap:8px; margin-top:2px; border:0; border-radius:13px; background:#d9504b; color:white; font-weight:850; box-shadow:0 12px 24px rgba(217,80,75,.18); }
-.auth-divider { height:40px; display:flex; align-items:center; color:#9babb1; font-size:10.5px; }
-.auth-divider::before,.auth-divider::after { content:""; flex:1; height:1px; background:#edf1f0; }
-.auth-divider span { padding:0 10px; }
-.social-auth { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.social-auth button { height:46px; border:1px solid #dfe8e7; border-radius:12px; background:white; color:#496975; font-size:12px; font-weight:800; }
-.social-auth b { margin-right:7px; color:#d84f49; font-size:15px; }
 
 /* Character */
 .character-screen { position:relative; min-height:100vh; overflow:hidden; background:radial-gradient(circle at 50% 45%,#eef8f7 0,#cde4e7 55%,#b5d2d7 100%); }
