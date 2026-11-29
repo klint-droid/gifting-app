@@ -28,7 +28,7 @@ flutter run
 flutter test
 ```
 
-## React Web App and Android Download
+## React Web App
 
 The website is the React + TypeScript app in `web/`; Firebase Hosting serves its production build.
 The interactive public gift flow is the Flutter web app served from `/mountain/`.
@@ -57,9 +57,7 @@ Shared mountain links use `/mountain/#/m/<slug>` so visitors open the gift-sendi
 experience directly. Legacy `/m/<slug>` links redirect there.
 
 Build a signed Android APK with `flutter build apk --release`. The resulting file is
-`build/app/outputs/flutter-apk/app-release.apk`. The website links to
-`downloads/gift-mountain.apk` in the public GitHub repository because Firebase Hosting's
-Spark plan does not allow executable APK uploads.
+`build/app/outputs/flutter-apk/app-release.apk`.
 
 Android release signing uses a local keystore and `android/key.properties`. Both are
 ignored by Git. Keep secure backups of the keystore and its passwords; future app updates
