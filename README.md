@@ -31,6 +31,7 @@ flutter test
 ## React Web App and Android Download
 
 The website is the React + TypeScript app in `web/`; Firebase Hosting serves its production build.
+The interactive public gift flow is the Flutter web app served from `/mountain/`.
 
 ```bash
 cd web
@@ -38,6 +39,19 @@ npm install
 npm run dev
 npm run build
 ```
+
+Before deploying web changes, rebuild the Flutter gift flow and then the React site:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tool\build_flutter_web.ps1
+cd web
+npm run build
+cd ..
+firebase deploy --only hosting
+```
+
+Shared mountain links use `/mountain/#/m/<slug>` so visitors open the gift-sending
+experience directly. Legacy `/m/<slug>` links redirect there.
 
 Build a signed Android APK with `flutter build apk --release`. The resulting file is
 `build/app/outputs/flutter-apk/app-release.apk`. The website links to
@@ -54,8 +68,10 @@ must use the same signing key.
    ```bash
    flutterfire configure
    ```
-2. Deploy Firestore rules, indexes, and the React web app:
+2. Build the public Flutter gift flow and React website, then deploy Firestore rules,
+   indexes, and both web experiences:
    ```bash
+   powershell -ExecutionPolicy Bypass -File tool\build_flutter_web.ps1
    cd web
    npm run build
    cd ..

@@ -339,9 +339,9 @@ class GiftMountainController extends ChangeNotifier {
   String shareableUrlFor(GiftMountain mountain) {
     final base = Uri.base;
     if (kIsWeb && (base.scheme == 'http' || base.scheme == 'https')) {
-      return '${base.origin}/#/m/${mountain.uniqueSlug}';
+      return '${base.origin}/mountain/#/m/${mountain.uniqueSlug}';
     }
-    return 'https://giftmountain.app/m/${mountain.uniqueSlug}';
+    return 'https://gifting-app-a790f.web.app/mountain/#/m/${mountain.uniqueSlug}';
   }
 
   @override

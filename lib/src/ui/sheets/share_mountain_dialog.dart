@@ -113,7 +113,7 @@ class ShareMountainDialog extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'giftmountain.app/m/${mountain.uniqueSlug}',
+                            'gifting-app-a790f.web.app/mountain/#/m/${mountain.uniqueSlug}',
                             style: const TextStyle(
                               color: FestiveTheme.starlightGold,
                               fontSize: 12,

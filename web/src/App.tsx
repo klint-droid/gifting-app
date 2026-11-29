@@ -36,16 +36,24 @@ const characters = [
 
 const snowflakes = Array.from({ length: 28 }, (_, index) => index)
 
-function ModelViewer({ src, className = '' }: { src: string; className?: string }) {
+function ModelViewer({
+  src,
+  className = '',
+  interactive = true,
+}: {
+  src: string
+  className?: string
+  interactive?: boolean
+}) {
   return createElement('model-viewer', {
     className,
     src,
     alt: 'Interactive 3D holiday character',
-    'camera-controls': true,
-    'auto-rotate': true,
+    'camera-controls': interactive ? '' : undefined,
+    'auto-rotate': interactive ? '' : undefined,
     exposure: '1.08',
     'shadow-intensity': '1',
-    'camera-orbit': '0deg 72deg 4.3m',
+    'camera-orbit': interactive ? '0deg 72deg 4.3m' : '0deg 72deg 3.2m',
   })
 }
 
@@ -211,7 +219,7 @@ function AuthScreen({ initialMode, onSuccess, onBack }: { initialMode: AuthMode;
   )
 }
 
-function CharacterScreen({ onBack, onContinue }: { onBack: () => void; onContinue: () => void }) {
+function CharacterScreen({ onBack, onContinue }: { onBack: () => void; onContinue: (characterId: string) => void }) {
   const [selected, setSelected] = useState(characters[0])
 
   return (
@@ -220,7 +228,7 @@ function CharacterScreen({ onBack, onContinue }: { onBack: () => void; onContinu
       <header className="character-header">
         <button className="back-button light" onClick={onBack}><ArrowLeft size={18} /> Back</button>
         <div className="character-progress"><i /><i /><i className="muted" /></div>
-        <button className="skip-button" onClick={onContinue}>Skip for now</button>
+        <button className="skip-button" onClick={() => onContinue(selected.id)}>Skip for now</button>
       </header>
 
       <section className="character-content">
@@ -261,14 +269,15 @@ function CharacterScreen({ onBack, onContinue }: { onBack: () => void; onContinu
         </div>
 
         <div className="character-footer">
-          <button className="primary-button" onClick={onContinue}>Choose {selected.name} <ArrowRight size={18} /></button>
+          <button className="primary-button" onClick={() => onContinue(selected.id)}>Choose {selected.name} <ArrowRight size={18} /></button>
         </div>
       </section>
     </main>
   )
 }
 
-function Dashboard({ onHome }: { onHome: () => void }) {
+function Dashboard({ onHome, characterId }: { onHome: () => void; characterId: string }) {
+  const character = characters.find((item) => item.id === characterId) ?? characters[0]
   const gifts = [
     { sender: 'Maya', type: 'Classic present', emoji: '🎁', color: '#e84a4a' },
     { sender: 'Leo', type: 'Snow globe', emoji: '🔮', color: '#63a7c7' },
@@ -303,13 +312,16 @@ function Dashboard({ onHome }: { onHome: () => void }) {
         </aside>
 
         <div className="scene-wrap">
-          <div className="mountain-glow" />
-          <ModelViewer src="/assets/models/characters/snowman.glb" className="mountain-model" />
-          <div className="gift-pile" aria-hidden="true">
-            <span className="present present-red" />
-            <span className="present present-blue" />
-            <span className="present present-gold" />
-          </div>
+          <img
+            className="scene-artwork"
+            src="/images/gift-mountain-winter-scene.png"
+            alt="Snowy Gift Mountain with a snowman and presents on both sides"
+          />
+          <ModelViewer
+            src={character.model}
+            className="foreground-character"
+            interactive={false}
+          />
         </div>
 
         <aside className="quick-panel">
@@ -342,6 +354,7 @@ function Dashboard({ onHome }: { onHome: () => void }) {
 function App() {
   const [screen, setScreen] = useState<Screen>('landing')
   const [authMode, setAuthMode] = useState<AuthMode>('register')
+  const [selectedCharacterId, setSelectedCharacterId] = useState(characters[0].id)
 
   function openAuth(mode: AuthMode) {
     setAuthMode(mode)
@@ -352,8 +365,8 @@ function App() {
     <>
       {screen === 'landing' && <Landing goAuth={openAuth} />}
       {screen === 'auth' && <AuthScreen initialMode={authMode} onBack={() => setScreen('landing')} onSuccess={() => setScreen('character')} />}
-      {screen === 'character' && <CharacterScreen onBack={() => setScreen('auth')} onContinue={() => setScreen('app')} />}
-      {screen === 'app' && <Dashboard onHome={() => setScreen('landing')} />}
+      {screen === 'character' && <CharacterScreen onBack={() => setScreen('auth')} onContinue={(characterId) => { setSelectedCharacterId(characterId); setScreen('app') }} />}
+      {screen === 'app' && <Dashboard onHome={() => setScreen('landing')} characterId={selectedCharacterId} />}
     </>
   )
 }

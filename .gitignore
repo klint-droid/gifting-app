@@ -37,6 +37,7 @@ migrate_working_dir/
 /web/node_modules/
 /web/dist/
 /web/.vite/
+/web/public/mountain/
 /.firebase/hosting.*.cache
 
 # Symbolication related

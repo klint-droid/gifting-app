@@ -456,8 +456,8 @@ class _AuthAccountSheetState extends State<AuthAccountSheet> {
                               final base = Uri.base;
                               final url =
                                   (base.scheme == 'http' || base.scheme == 'https')
-                                      ? '${base.origin}/#/m/${user.mountainSlug}'
-                                      : 'https://gifting-app-a790f.web.app/#/m/${user.mountainSlug}';
+                                      ? '${base.origin}/mountain/#/m/${user.mountainSlug}'
+                                      : 'https://gifting-app-a790f.web.app/mountain/#/m/${user.mountainSlug}';
                               Clipboard.setData(ClipboardData(text: url));
                               setState(() => _info = 'Copied link: $url');
                             },
